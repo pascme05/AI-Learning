@@ -1,0 +1,299 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Script: transformerBasics.py (V1.0, 08.12.2026)
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\subsection{Transformer and self-attention}
+\label{sec:tf}
+
+\begin{card}{Script card: \script{transformerBasics.py}}
+\begin{cardtab}
+\cardrow{Question}{How does self-attention weight the past of a sequence, what does the position code add, and how
+does a Transformer compare with the LSTM on a thermal time series with many time constants?}
+\cardrow{Method}{One causal Transformer block written from scratch in NumPy: embedding, layer normalisation,
+multi-head self-attention, feed-forward network, residual connections; forward pass, backpropagation, Adam; checked
+against finite differences. Two position codes: sinusoidal \cite{Vaswani2017} and a learned relative bias per lag
+\cite{Shaw2018, Raffel2020} with a local window.}
+\cardrow{Task}{level B of \cref{tab:levels}: the mean temperature of one chip ($16 \times 16$\,mm) of the reference
+plate (\cref{sec:phys_ref}) under its loss $P(t)$; a Foster network of the plate modes with
+$\tau = 0.78$--20 steps (27\,ms--0.69\,s).}
+\cardrow{Parts}{1) attention by hand, 2) gradient check, 3) task: impulse response and Foster terms, 4) training
+and comparison with the LSTM, 5) what attention learns.}
+\cardrow{Inputs}{none; settings in \script{setup} (seed 0, $d = 16$, $H = 2$ heads, $d_\mathrm{ff} = 32$, window
+$W = 50$, padding 50, $T = 100$, $B = 16$, 2000 iterations, learning rate $3\cdot10^{-3}$). Imports Adam and the
+LSTM from \script{lstmBasics.py}, \script{nParam}/\script{rmse} from \script{dnnBasics.py} and \script{lap1D} from
+\script{cnnSpace2D.py}.}
+\cardrow{Outputs}{console report, \script{transformerBasics.png} (\cref{fig:tf}).}
+\cardrow{Run time}{about 80\,s on a CPU (NumPy only).}
+\cardrow{References}{\cite{Bahdanau2015, Vaswani2017, Shaw2018, Raffel2020, Xiong2020, Press2022, Zeng2023}}
+\end{cardtab}
+\end{card}
+
+%=============================================================================================================
+\subsubsection{Idea}
+%=============================================================================================================
+The LSTM of \cref{sec:lstm} compresses the past into a state that is passed on step by step; the TCN of
+\cref{sec:cnnt} combines a fixed neighbourhood with fixed weights. Attention, introduced for machine translation by
+Bahdanau \textit{et al.}\ \cite{Bahdanau2015} and made the only mixing operation of the Transformer by Vaswani
+\textit{et al.}\ \cite{Vaswani2017}, takes a third route: every token looks at all tokens it is allowed to see,
+computes a similarity score with each of them and takes the weighted mean of their contents. The weights are not
+fixed parameters, they are computed from the data. In the words of \cref{sec:concepts}, each token asks a
+\emph{query}, every other token offers a \emph{key} and a \emph{value}, and the answer is the mean of the values
+weighted by how well query and key match.
+
+Two consequences matter for physical time series. First, attention has no notion of order: permuting the past
+tokens permutes the weights and leaves the weighted mean unchanged. The order must be added explicitly, either as an
+absolute position code added to every token \cite{Vaswani2017} or as a bias that depends on the lag between query
+and key \cite{Shaw2018, Raffel2020}. Second, the weights of one query always sum to one. Attention therefore returns
+a weighted \emph{mean}, whereas a linear thermal system returns a weighted \emph{sum} of past losses. An illustrative
+picture: attention is a convolution kernel that is normalised to unit area and may change its shape with the input;
+the plate has a fixed kernel, the impulse response $h_k$ (\cref{sec:tf_task}), whose area is the steady-state rise.
+
+%=============================================================================================================
+\subsubsection{Equations}
+%=============================================================================================================
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[font=\scriptsize, >={Latex[length=1.6mm]}]
+\tikzset{blk/.style={rectangle, rounded corners=1.5pt, draw=navy, fill=navy, text=white, minimum width=4.6cm,
+                     minimum height=5mm, inner sep=1pt, align=center},
+         nrm/.style={rectangle, rounded corners=1.5pt, draw=navy, fill=panel, thick, text=navy, minimum width=4.6cm,
+                     minimum height=4mm, inner sep=1pt},
+         op/.style={circle, draw=navy, fill=white, thick, minimum size=4.5mm, inner sep=0pt, font=\footnotesize},
+         sig/.style={->, thick, navy},
+         res/.style={->, thick, blue}}
+% ---- block diagram ----
+\node[text=navy, align=center] (in) at (0,0) {loss tokens $P_{t-W+1}, \dots, P_t$ (zero before $t = 0$)};
+\node[blk] (emb) at (0,0.9) {embedding $x\,\vect w_e + \vect b_e$ \;(+ PE)};
+\node[nrm] (ln1) at (0,1.95) {layer norm $\mathrm{LN}_1$};
+\node[blk, minimum height=8mm] (att) at (0,3.15) {multi-head attention, $H = 2$\\causal window mask $\vect M$, bias $\vect B_h$};
+\node[op] (p1) at (0,4.2) {$+$};
+\node[nrm] (ln2) at (0,4.95) {layer norm $\mathrm{LN}_2$};
+\node[blk] (ffn) at (0,5.85) {feed-forward, ReLU, $d_\mathrm{ff} = 32$};
+\node[op] (p2) at (0,6.75) {$+$};
+\node[blk, fill=blue, draw=blue] (out) at (0,7.6) {read-out $\vect X_2 \vect w_y + b_y \to \hat\theta_t$};
+\draw[sig] (in) -- (emb);
+\draw[sig] (emb) -- (ln1);
+\draw[sig] (ln1) -- node[right, text=navy, pos=0.4] {$\vect Q, \vect K, \vect V$} (att);
+\draw[sig] (att) -- (p1);
+\draw[sig] (p1) -- (ln2);
+\draw[sig] (ln2) -- (ffn);
+\draw[sig] (ffn) -- (p2);
+\draw[sig] (p2) -- (out);
+\draw[res] (0,1.42) -- (-2.8,1.42) |- (p1);
+\draw[res] (0,4.55) -- (-2.8,4.55) |- (p2);
+\fill[blue] (0,1.42) circle (1.3pt);
+\fill[blue] (0,4.55) circle (1.3pt);
+\node[text=blue, rotate=90] at (-3.0,2.8) {residual};
+\node[text=blue, rotate=90] at (-3.0,5.65) {residual};
+\draw[dashed, edge, rounded corners=3pt, thick] (-3.3,1.6) rectangle (2.6,7.05);
+\node[text=grey, rotate=-90] at (2.8,4.3) {Transformer block};
+% ---- attention pattern ----
+\begin{scope}[shift={(3.6,1.8)}, scale=0.45]
+\foreach \i in {0,...,9} {
+  \foreach \j in {0,...,9} {
+    \pgfmathtruncatemacro{\lag}{\i-\j}
+    \ifnum\lag<0
+      \fill[white] (\j,9-\i) rectangle ++(1,1);
+    \else\ifnum\lag<4
+      \pgfmathtruncatemacro{\shade}{75-17*\lag}
+      \fill[blue!\shade] (\j,9-\i) rectangle ++(1,1);
+    \else
+      \fill[edge!40] (\j,9-\i) rectangle ++(1,1);
+    \fi\fi
+  }
+}
+\draw[step=1, edge, very thin] (0,0) grid (10,10);
+\draw[navy, thick] (0,0) rectangle (10,10);
+\node[text=navy, anchor=south] at (5,10.1) {key (past token) $j$ $\rightarrow$};
+\node[text=navy, rotate=90, anchor=south] at (-0.2,5) {$\leftarrow$ query (current token) $i$};
+\node[text=navy, anchor=west, align=left] at (10.3,8.0) {\textcolor{blue}{dark}: visible,\\weight $\propto e^{s_{ij} + b_h(i-j)}$};
+\node[text=navy, anchor=west, align=left] at (10.3,5.0) {grey: older than\\the window $W$ (here 4)};
+\node[text=navy, anchor=west, align=left] at (10.3,2.0) {white: future,\\causal mask $-\infty$};
+\end{scope}
+\end{tikzpicture}
+\caption{Left: the causal Transformer block of \script{transformerBasics.py} with pre-layer normalisation
+\cite{Xiong2020}. Every time step is one token; dark boxes have weights, light boxes are normalisations, blue lines
+are the residual paths \cite{He2016}. Right: the attention pattern of one head. Row $i$ is a query token, column $j$
+a key token; a token sees itself and the last $W - 1$ tokens, and the learned bias $b_h(i-j)$ depends only on the lag.}
+\label{fig:tf_block}
+\end{figure}
+
+\textbf{Tokens and embedding.} The input sequence $P_0, \dots, P_{T-1}$ is preceded by 50 tokens with $P = 0$ (the
+plate at rest). Every scalar $P_t$ becomes a token vector of width $d$, plus, for the first variant, the sinusoidal
+position code of \cite{Vaswani2017}:
+\begin{equation}
+  \vect e_t = P_t\, \vect w_e + \vect b_e \;(+\; \vect p_t), \qquad
+  p_{t,2m} = \sin\!\big(t / 10000^{2m/d}\big), \quad p_{t,2m+1} = \cos\!\big(t / 10000^{2m/d}\big).
+  \label{eq:tf_emb}
+\end{equation}
+
+\textbf{Attention.} With $\vect U = \mathrm{LN}_1(\vect E)$, where $\mathrm{LN}(\vect z) = \vect g \had
+(\vect z - \bar z)/\sqrt{\mathrm{var}(\vect z) + \epsilon} + \vect c$ normalises every token over its $d$ channels,
+head $h$ of $H$ (width $d_k = d/H$) computes
+\begin{align}
+  \vect Q_h = \vect U \vect W_q^{(h)}, \quad \vect K_h &= \vect U \vect W_k^{(h)}, \quad \vect V_h = \vect U \vect W_v^{(h)},
+  \label{eq:tf_qkv}\\
+  \vect A_h &= \mathrm{softmax}\!\left(\frac{\vect Q_h \vect K_h^\top}{\sqrt{d_k}} + \vect M + \vect B_h\right),
+  \qquad \sum_j A_{h,ij} = 1, \label{eq:tf_att}\\
+  M_{ij} &= \begin{cases} 0 & 0 \le i - j < W \\ -\infty & \text{otherwise}\end{cases}, \qquad
+  B_{h,ij} = b_h(i - j), \label{eq:tf_mask}
+\end{align}
+where the softmax acts on every row. The factor $1/\sqrt{d_k}$ keeps the scores of order one for random vectors
+\cite{Vaswani2017}. $\vect M$ makes the model causal (no look into the future) and, for the relative variant, local:
+only the last $W = 50$ tokens (1.7\,s $= 2.5\,\tau_c$) are visible. $\vect B_h$ is one learned number per head and
+lag \cite{Shaw2018, Raffel2020}; it is zero for the sinusoidal variant, which sees the full past.
+
+\textbf{Rest of the block.} The heads are concatenated and mixed, and a feed-forward network acts on every token
+separately; both are added to their input (residual connections):
+\begin{align}
+  \vect X_1 &= \vect E + \big[\vect A_1 \vect V_1,\ \dots,\ \vect A_H \vect V_H\big] \vect W_o + \vect b_o,
+  \label{eq:tf_x1}\\
+  \vect X_2 &= \vect X_1 + \mathrm{ReLU}\big(\mathrm{LN}_2(\vect X_1) \vect W_1 + \vect b_1\big) \vect W_2 + \vect b_2,
+  \qquad \hat\theta_t = \theta_\mathrm{ref}\,\big(\vect x_{2,t}^\top \vect w_y + b_y\big).
+  \label{eq:tf_x2}
+\end{align}
+The block has $2225$ weights ($4d^2 = 1024$ in attention, $2 d d_\mathrm{ff} = 1024$ in the feed-forward network,
+the rest in biases, normalisations, embedding and read-out) and $2 \times 50 = 100$ more for the relative biases.
+
+\textbf{Backward pass.} All steps are matrix products, element-wise functions or normalisations, whose derivatives
+follow from the chain rule of \cref{sec:prelim}. The only new one is the softmax: with $\mathrm{d}\vect A$ the
+gradient with respect to one row of weights, the gradient with respect to its scores is
+\begin{equation}
+  \mathrm{d}s_{ij} = A_{ij}\Big(\mathrm{d}A_{ij} - \sum_{l} \mathrm{d}A_{il} A_{il}\Big),
+  \label{eq:tf_softmax}
+\end{equation}
+and the gradient of the bias $b_h(\ell)$ is the sum of $\mathrm{d}s_{ij}$ over all pairs with lag $i - j = \ell$.
+
+\textbf{Attention as a normalised convolution.} If the content scores are small compared with the lag bias, the
+weights of every query in the window are the same, $a_\ell = e^{b(\ell)} / \sum_{m<W} e^{b(m)}$, and a head with a
+linear value $v(P) = \alpha P + \beta$ returns
+\begin{equation}
+  o_t = \sum_{\ell = 0}^{W-1} a_\ell\, v(P_{t-\ell}) = \alpha \sum_{\ell=0}^{W-1} a_\ell P_{t-\ell} + \beta
+  \quad\longleftrightarrow\quad
+  \theta_t = \sum_{\ell = 0}^{\infty} h_{\ell+1} P_{t-\ell},
+  \label{eq:tf_conv}
+\end{equation}
+i.e.\ the convolution of the plate with the normalised kernel $a_\ell \leftrightarrow h_{\ell+1}/\sum h$, the
+amplitude $\sum h$ being taken by $\alpha$ and the read-out. This only works if every query has a full window; for
+$t < W$ the sum over $a_\ell$ would run over fewer tokens and still be one. The zero tokens before $t = 0$ provide
+this window with the physically correct history.
+
+\begin{symtab}
+P_t,\ \theta_t & chip loss (per unit, $P = 1 \hat= 1.28$\,W), mean chip temperature rise & --, K \\
+\vect e_t,\ \vect p_t & token embedding, sinusoidal position code & $d$ \\
+\vect Q_h,\ \vect K_h,\ \vect V_h & queries, keys, values of head $h$ & $T{\times}d_k$ \\
+\vect A_h & attention weights, rows sum to one & $T{\times}T$ \\
+\vect M,\ \vect B_h,\ b_h(\ell) & mask, relative bias, bias of lag $\ell$ & $T{\times}T$, $T{\times}T$, -- \\
+\vect W_q, \vect W_k, \vect W_v, \vect W_o & projection matrices (all heads) & $d{\times}d$ \\
+\vect W_1,\ \vect W_2 & feed-forward weights & $d{\times}d_\mathrm{ff}$, $d_\mathrm{ff}{\times}d$ \\
+d,\ d_k,\ d_\mathrm{ff},\ H,\ W & width, head width, FFN width, heads, window & -- \\
+h_k & impulse response of the chip (per unit loss and step) & K \\
+\end{symtab}
+
+%=============================================================================================================
+\subsubsection{Task: the chip of the reference plate}
+\label{sec:tf_task}
+%=============================================================================================================
+The data are the response of the mean temperature of one chip ($4 \times 4$ cells $= 16 \times 16$\,mm, centre of
+the $32 \times 32$ plate) to its own loss. The plate operator of \cref{sec:phys_ref} (Fo $= 0.25$, $\beta = 0.05$) is
+diagonal in the separable eigenbasis of the 1D Laplacian, so the impulse response is exactly a sum of decaying
+exponentials, one per plate mode $m$:
+\begin{equation}
+  h_k = \sum_m R_m\, e^{\lambda_m (k-1)}, \qquad \lambda_m = \mathrm{Fo}\,(\mu_i + \mu_j) - \beta < 0, \qquad
+  \theta_t = \sum_{k \ge 1} h_k P_{t-k+1},
+  \label{eq:tf_foster}
+\end{equation}
+which is the Foster network \eqref{eq:phys_foster} of the chip with time constants $\tau_m = -1/\lambda_m$ in steps.
+The losses are piecewise constant in $[0, 1]$ and switch every 5--30 steps (0.17--1.0\,s). Training sequences have
+$T = 100$ steps (3.4\,s); the test uses eight independent sequences of length 100 and of length 200 (6.9\,s). The
+longer test is an out-of-distribution test in the sense of \cref{sec:splits}: the sequence length was never seen in
+training.
+
+%=============================================================================================================
+\subsubsection{Results}
+%=============================================================================================================
+\begin{example}{Worked example: console output of \script{transformerBasics.py} (seed 0)}
+\textbf{1) Attention by hand} (5 tokens, $d_k = 2$, $\vect Q = \vect K$, values $1, \dots, 5$): token 3 has the query
+$[1, 1]$, scores $[1, 1, 2]/\sqrt 2$ and weights $[0.248, 0.248, 0.503]$; its output is the weighted mean
+$2.255$. All rows sum to one and are zero right of the diagonal.
+
+\textbf{2) Gradient check} ($d = 4$, 2 heads, relative bias, $T = 6$): the relative error between backpropagation and
+central differences is below $1.2\cdot10^{-8}$ for all 18 parameter groups, including the lag biases.
+
+\textbf{3) Task}: $h_1 = 0.0437$\,K, $h_{10} = 0.0109$\,K, $h_{50} = 0.0004$\,K; the steady-state rise for $P = 1$ is
+$\sum h_k = 0.335$\,K, i.e.\ $Z_{\mathrm{th},\infty} = 0.26$\,K/W for 1.28\,W. 202 plate modes carry 99\,\% of
+$\sum |R_m|$, with $\tau = 0.78$--20 steps; the slowest one, the plate mean of the 0D view, contributes only
+4.7\,\% of the steady state. The task is therefore a Foster network with time constants over more than a decade
+(level B), dominated by the fast spreading around the chip.
+
+\textbf{4) Training} (\cref{tab:tf_cmp}): with the sinusoidal code the Transformer learns the training length
+(0.0063\,K) but fails beyond it (0.109\,K at $T = 200$): positions $t > 100$ produce codes it has never seen. With
+the relative bias and the window, the model depends only on lags and is the same for every $t$; its error is the same
+at both lengths (0.0032 and 0.0031\,K). The LSTM is three times more accurate with half the parameters.
+
+\textbf{5) What attention learns} (\cref{fig:tf}, right): head 2 puts its largest weights on lags 1--5 and decays
+like the normalised impulse response; head 1 is nearly uniform (about $1/W = 0.02$), i.e.\ a moving mean over the
+window that represents the slow modes. Together they approximate the kernel of \eqref{eq:tf_conv} with a fast and a
+slow part.
+\end{example}
+
+\begin{table}[h]
+\centering
+\caption{Transformer variants vs.\ LSTM on the chip task (part 4), same eight test sequences. Each model trained for
+2000 iterations with Adam and cosine decay. Max.\ test temperature 0.317\,K.}
+\label{tab:tf_cmp}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Model & Param. & Train (s) & RMSE $T{=}100$ (K) & RMSE $T{=}200$ (K) \\
+\midrule
+Transformer, sinusoidal PE & 2225 & 29 & 0.0063 & 0.1087 \\
+Transformer, rel.\ bias, window 50 & 2325 & 31 & 0.0032 & 0.0031 \\
+LSTM, $H = 16$ (\cref{sec:lstm}) & 1169 & 11 & 0.0010 & 0.0011 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\linewidth]{transformerBasics.png}
+\caption{Output of \script{transformerBasics.py}. From left: impulse response $h_k$ of the chip (solid) and of the
+plate mean as one RC element (dashed); training RMSE; one test sequence of twice the training length (dotted
+vertical line: training length; grey: loss $P$, right axis); mean attention weight per lag of the two heads of the
+relative-bias Transformer compared with the normalised impulse response.}
+\label{fig:tf}
+\end{figure}
+
+%=============================================================================================================
+\subsubsection{Take-aways}
+%=============================================================================================================
+\begin{keymsg}
+Self-attention is a weighted mean whose weights are computed from the data. Without a position code it does not
+know the order of the tokens; with an absolute code it knows positions, but only those seen in training. A lag-based
+bias in a fixed window turns it into a learned, normalised convolution, which transfers to any sequence length.
+\end{keymsg}
+\begin{itemize}
+  \item For a linear, time-invariant system such as the plate, the right inductive bias is a convolution in time
+        with a fixed kernel. The LSTM (a recurrent filter) and the windowed relative attention both contain it; the
+        absolute position code does not. This matches the finding that simple linear models often beat Transformers
+        on time-series forecasting \cite{Zeng2023}.
+  \item The softmax normalisation is not a detail: it forces a mean, and a physical sum needs a full window of
+        tokens with a known history (here: $P = 0$ before $t = 0$).
+  \item Cost: the attention scores grow with $T^2$ for the full past and with $W T$ for a window; the LSTM grows
+        with $T$ but cannot be parallelised over $t$. Attention can, which is its main advantage on large data.
+  \item Alternatives for longer sequences: a fixed linear bias per head, ALiBi \cite{Press2022}, which is designed
+        for training on short and testing on long sequences.
+  \item Next steps: tokens that are spatial patches (Vision Transformer) or field nodes, attention across chips to
+        learn the thermal coupling (level C), and the PyTorch version (\script{torch.nn.MultiheadAttention}).
+\end{itemize}
+
+\begin{questions}{Questions on \thesubsection{} (answers: \script{questions/q51\_transformer.py})}
+\begin{enumerate}[label=\textbf{Q\arabic*}, leftmargin=2.2em, itemsep=0.3ex]
+\item \qtag{Short} Why does the Transformer of this subchapter see 50 tokens with $P = 0$ before $t = 0$? Explain with
+  the sum of the attention weights.
+\item \qtag{MC} How many parameters has one attention layer with $d = 16$ and $H = 2$ heads: $\vect W_q, \vect W_k,
+  \vect W_v, \vect W_o$ and the output bias $\vect b_o$? (a) 768 \quad (b) 1024 \quad (c) 1040 \quad (d) 1056
+\item \qtag{Calc} A query $\vect q = [1, 0]$ sees three keys $[1, 0]$, $[0, 1]$, $[1, 1]$ with values 1, 2, 3
+  ($d_k = 2$). Compute the attention weights and the output.
+\item \qtag{Calc} How many attention scores are computed for one sequence of $T = 200$ tokens with the full causal
+  mask, and how many with a window of $W = 50$?
+\end{enumerate}
+\end{questions}

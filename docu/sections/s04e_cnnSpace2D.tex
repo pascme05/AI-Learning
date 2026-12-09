@@ -1,0 +1,209 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Script: cnnSpace2D.py (V1.0, 08.12.2026)
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\subsection{CNN in space: 2D temperature field}
+\label{sec:cnn2d}
+
+\begin{card}{Script card: \script{cnnSpace2D.py}}
+\begin{cardtab}
+\cardrow{Question}{Does the stencil picture of \cref{sec:cnn1d} carry over to a plate with chips, and how large is
+the advantage over a dense network in two dimensions?}
+\cardrow{Task}{level D of \cref{tab:levels}: 2D plane of the reference plate (\cref{sec:phys_ref}), $32 \times 32$
+cells $= 128 \times 128$\,mm with 1--4 switching chips, $(\vect\theta_n, \vect s_n) \to \vect\theta_{n+1}$, rollout over 200 steps.}
+\cardrow{Method}{2D convolution written from scratch in NumPy (im2col forward, backward with ghost-cell folding);
+two-layer CNN vs.\ dense MLP; linear convolution by least squares vs.\ the exact separable kernel.}
+\cardrow{Parts}{1) 2D convolution basics, 2) gradient check, 3) exact operator and learned kernel, 4) training and
+rollout, 5) transfer to a $32 \times 64$ plate.}
+\cardrow{Inputs}{none; settings in \script{setup} (seed 0, $\mathrm{Fo} = 0.25$, $\beta = 0.05$, 32 trajectories of
+150 steps, $5 \times 5$ kernels, 8 hidden channels, 3000 iterations). Imports from \script{lstmBasics.py},
+\script{dnnBasics.py} and \script{cnnSpace1D.py}.}
+\cardrow{Outputs}{console report, \script{cnnSpace2D.png} (\cref{fig:cnn2d}).}
+\cardrow{Run time}{about 3.5\,min on a CPU (NumPy only), mostly the training of the CNN.}
+\cardrow{References}{\cite{LeCun1989, LeCun1998, Long2018, Patankar1980}}
+\end{cardtab}
+\end{card}
+
+%=============================================================================================================
+\subsubsection{Idea}
+%=============================================================================================================
+A power module or a PCB is, at first order, a plate: a substrate of high conductivity that spreads the losses of the
+chips and passes them to the heat sink below. Within one short time step, a cell exchanges heat with its four
+neighbours in the plane and with the heat sink; the law is the same everywhere. The 2D convolution is the direct
+extension of \cref{sec:cnn1d}: a $K \times K$ kernel slides over the plate. The argument for it becomes stronger in two
+dimensions, because a dense layer connects $N^2$ cells with $N^2$ cells, i.e.\ its size grows with $N^4$, whereas the
+kernel stays at $K^2$ weights per channel pair. The chips are rectangles with sharp edges, which excite short
+wavelengths and make the kernel easier to identify than the smooth hot spots of the 1D case.
+
+%=============================================================================================================
+\subsubsection{Equations}
+%=============================================================================================================
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[font=\scriptsize, >={Latex[length=1.6mm]}]
+\def\c{0.24}
+% map: \map{x0}{y0}{fill}{label}
+\newcommand{\gridmap}[3]{%
+  \fill[#3] (#1,#2) rectangle ++(10*\c,10*\c);
+  \draw[navy!40, line width=0.2pt, step=\c, shift={(#1,#2)}] (0,0) grid (10*\c,10*\c);
+  \draw[navy, thick] (#1,#2) rectangle ++(10*\c,10*\c);}
+% ---- input: s (back) and theta (front) ----
+\gridmap{0.35}{0.35}{white}
+\fill[red!60] (0.35+6*\c,0.35+6*\c) rectangle ++(3*\c,2*\c);
+\fill[red!60] (0.35+1*\c,0.35+2*\c) rectangle ++(2*\c,3*\c);
+\gridmap{0}{0}{blue!8}
+\fill[blue!30] (1*\c-0.1*\c,1.5*\c) rectangle ++(4*\c,4*\c);
+\fill[blue!45] (1.5*\c,2*\c) rectangle ++(2*\c,3*\c);
+\fill[blue!30] (5.5*\c,5.5*\c) rectangle ++(4*\c,3.5*\c);
+\fill[blue!50] (6*\c,6*\c) rectangle ++(3*\c,2*\c);
+\draw[navy!40, line width=0.2pt, step=\c] (0,0) grid (10*\c,10*\c);
+\draw[navy, thick] (0,0) rectangle (10*\c,10*\c);
+\draw[red, line width=1.1pt] (3*\c,3*\c) rectangle ++(5*\c,5*\c);
+\node[text=navy, align=center, anchor=north] at (5*\c+0.17,-0.1) {input: $\vect\theta_n/\theta_\mathrm{ref}$ (front)\\and $\vect s_n/s_\mathrm{ref}$ (back, chips)};
+% ---- hidden maps ----
+\foreach \k/\v in {3/12, 2/20, 1/15, 0/8} {
+  \begin{scope}[shift={(4.0+\k*0.22,\k*0.22)}]
+  \fill[navy!\v] (0,0) rectangle (10*\c,10*\c);
+  \draw[navy!40, line width=0.2pt, step=\c] (0,0) grid (10*\c,10*\c);
+  \draw[navy, thick] (0,0) rectangle (10*\c,10*\c);
+  \end{scope}}
+\fill[red] (4.0+5.5*\c,5.5*\c) rectangle ++(\c,\c);
+\draw[red, line width=1.1pt] (4.0+3*\c,3*\c) rectangle ++(5*\c,5*\c);
+\node[text=navy, align=center, anchor=north] at (4.0+5*\c+0.33,-0.1) {hidden: $\tanh(\vect W_1 * \vect x + \vect b_1)$\\$C = 8$ maps};
+\draw[->, red, thick] (8*\c,8*\c) to[out=40, in=140] (4.0+5.5*\c,6.5*\c);
+% ---- output ----
+\begin{scope}[shift={(8.3,0)}]
+  \fill[green!20] (0,0) rectangle (10*\c,10*\c);
+  \fill[green!45] (1.5*\c,2*\c) rectangle ++(2*\c,3*\c);
+  \fill[green!45] (6*\c,6*\c) rectangle ++(3*\c,2*\c);
+  \draw[navy!40, line width=0.2pt, step=\c] (0,0) grid (10*\c,10*\c);
+  \draw[navy, thick] (0,0) rectangle (10*\c,10*\c);
+  \fill[red] (5.5*\c,5.5*\c) rectangle ++(\c,\c);
+\end{scope}
+\draw[->, red, thick] (4.0+0.66+8*\c,0.66+8*\c) to[out=40, in=140] (8.3+5.5*\c,6.5*\c);
+\node[text=navy, anchor=north] at (8.3+5*\c,-0.1) {output: $\Delta\vect\theta/\Delta_\mathrm{ref}$};
+% ---- residual ----
+\node[circle, draw=navy, thick, fill=white, inner sep=0pt, minimum size=4.5mm] (pl) at (11.6, 5*\c) {$+$};
+\draw[->, thick, navy] (8.3+10*\c, 5*\c) -- (pl);
+\draw[->, thick, navy] (5*\c, 10*\c) -- ++(0,0.9) -| node[pos=0.25, above, text=navy] {$\vect\theta_n$} (pl);
+\draw[->, thick, navy] (pl) -- ++(0.9,0) node[right, text=navy] {$\vect\theta_{n+1}$};
+\end{tikzpicture}
+\caption{Architecture of the residual 2D CNN in \script{cnnSpace2D.py}, $10 \times 10$ of the $32 \times 32$ cells
+drawn. The two input maps (temperature and chip losses) are convolved with $5 \times 5$ kernels into $C = 8$ hidden
+maps (kernel $\vect W_1$, $C{\times}2{\times}K{\times}K$), a second convolution ($\vect W_2$, $1{\times}C{\times}K{\times}K$)
+gives the temperature change, and the residual connection adds the present field. Red:
+the receptive field of one output cell, $2(K-1)+1 = 9$ cells per direction.}
+\label{fig:cnn2d_arch}
+\end{figure}
+
+The architecture is shown in \cref{fig:cnn2d_arch}. The 2D convolution with the kernel
+$\vect W \in \R^{C_\mathrm{out}\times C_\mathrm{in}\times K\times K}$ is
+\begin{equation}
+  z_{o,i,j} = \sum_{c=1}^{C_\mathrm{in}} \sum_{k=-p}^{p}\sum_{l=-p}^{p} W_{o,c,k,l}\, x_{c,\,i+k,\,j+l} + b_o,
+  \qquad p = \lfloor K/2 \rfloor,
+  \label{eq:cnn2d_conv}
+\end{equation}
+with mirrored ghost cells at all four edges (zero flux), and the network is the residual CNN \eqref{eq:cnn_net} with
+2D convolutions: $8(2{\cdot}25+1) + (8{\cdot}25+1) = 609$ weights. The backward pass is \eqref{eq:cnn_bwd} with two
+spatial indices; the gradients of the ghost cells are folded back onto the edge cells they mirror.
+
+\textbf{Exact reference.} The plate is the 2D model \eqref{eq:phys_2d} of \cref{sec:phys_dim}, discretised as the FV network \eqref{eq:phys_fv} with the 5-point Laplacian
+$\vect L_x + \vect L_y$ and a uniform cooling $\beta$ to the heat sink. Because the Laplacian is a sum of two 1D
+operators that commute, the one-step operator factorises:
+\begin{equation}
+  \vect\Phi = e^{\mathrm{Fo}(\vect L_x + \vect L_y) - \beta\vect I} = e^{-\beta}\, \vect E_y \otimes \vect E_x,
+  \qquad \vect E = e^{\mathrm{Fo}\,\vect L_{1D}},
+  \label{eq:cnn2d_exact}
+\end{equation}
+so the physical kernel is the outer product of two 1D kernels, scaled by $e^{-\beta}$. The script simulates the plate
+exactly in the eigenbasis of the 1D Laplacians ($\vect L_{1D} = \vect V \mathrm{diag}(\mu)\vect V^\top$): every mode
+$(i,j)$ is an RC element with $\lambda_{ij} = \mathrm{Fo}(\mu_i + \mu_j) - \beta$, updated with \eqref{eq:phys_rc}.
+The moments of the kernel are $\sum w = e^{-\beta}$ and $\sum (k^2 + l^2)\, w = 4\,\mathrm{Fo}\, e^{-\beta}$ (diffusion in
+two directions).
+
+\begin{symtab}
+\vect\theta_n,\ \vect s_n & temperature rise and chip heating per step of the $N_y \times N_x$ cells & K, K \\
+\vect L_x,\ \vect L_y & FV Laplacians along $x$ and $y$ (zero flux at the edges) & $N{\times}N$ each \\
+\vect E,\ \mu_i,\ \vect V & one-step diffusion operator in 1D, eigenvalues and eigenvectors of $\vect L_{1D}$ & -- \\
+\lambda_{ij} & eigenvalue of the plate mode $(i, j)$ per step & -- \\
+\vect W & 2D kernel & $C_\mathrm{out}{\times}C_\mathrm{in}{\times}K{\times}K$ \\
+\end{symtab}
+
+%=============================================================================================================
+\subsubsection{Results}
+%=============================================================================================================
+\begin{example}{Worked example: console output of \script{cnnSpace2D.py} (seed 0)}
+\textbf{1) 2D basics:} the 5-point kernel applied to $\theta = x^2 + 2y^2$ gives $6 = \partial^2_x\theta +
+\partial^2_y\theta$ in all interior cells; the edges show the zero-flux ghost cells. For $32 \times 32$ cells the CNN
+has 609 weights, the dense MLP ($2N^2 \to 128 \to N^2$) 394\,368.
+
+\textbf{2) Gradient check:} relative errors between $2\cdot10^{-11}$ and $1.4\cdot10^{-9}$.
+
+\textbf{3) Learned kernel:} the exact kernel has the centre 0.396 and the nearest neighbours 0.096 (99.3\,\% of its
+weight inside $5 \times 5$ cells). The least-squares convolution gives 0.400 and 0.094; the sum is 0.95133 (exact
+$e^{-\beta} = 0.95123$) and the second moment 0.946 (exact 0.951). With the sharp chip edges, the single weights are now
+also close to the exact ones, unlike the 1D case with smooth hot spots.
+
+\textbf{4) Training and rollout} (\cref{tab:cnn2d}): the CNN reaches a one-step error 8 times and a rollout error
+19 times smaller than the dense MLP, with 650 times fewer weights. The largest CNN errors sit at the edges of the
+chips, where the field is steepest (\cref{fig:cnn2d}).
+
+\textbf{5) Transfer:} on a $32 \times 64$ plate ($128 \times 256$\,mm), never seen in training, the same CNN reaches a
+rollout RMSE of 0.0010\,K (maximum error 0.032\,K at a maximum rise of 0.48\,K).
+\end{example}
+
+\begin{table}[h]
+\centering\small
+\caption{2D CNN vs.\ dense MLP on the one-step map of the plate (part 4). Training: 32 trajectories of 150 steps on
+$32 \times 32$ cells (4800 pairs). Test: 4 new trajectories of 200 steps, rollout from $\vect\theta_0 = \vect 0$ with the
+known chip losses; maximum rise 0.51\,K. One-step and rollout: RMSE over all cells and steps.}
+\label{tab:cnn2d}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Model & Weights & Train (s) & One-step (K) & Rollout (K) & Max.\ err.\ (K) \\
+\midrule
+CNN, $2 \to 8 \to 1$, $5 \times 5$ & 609 & 152 & $2.7\cdot10^{-4}$ & 0.0015 & 0.034 \\
+MLP, $2048 \to 128 \to 1024$ & 394\,368 & 17 & $2.2\cdot10^{-3}$ & 0.0279 & 0.261 \\
+CNN on $32 \times 64$ (transfer) & 609 & -- & -- & 0.0010 & 0.032 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\linewidth]{cnnSpace2D.png}
+\caption{Output of \script{cnnSpace2D.py}. Left: exact and least-squares $5 \times 5$ kernel (top), rollout error of
+CNN, MLP and the transfer case (bottom). Centre: temperature field of the $32 \times 64$ transfer plate after 200 steps,
+reference (top) and CNN rollout (bottom). Right: error of the CNN on a scale of $\pm 5$\,\% of the maximum (top) and
+the training error (bottom).}
+\label{fig:cnn2d}
+\end{figure}
+
+%=============================================================================================================
+\subsubsection{Take-aways}
+%=============================================================================================================
+\begin{keymsg}
+In two dimensions the convolution is not only more compact than a dense layer, it is also more accurate: with 609
+instead of 394\,368 weights it learns the local law of the plate and applies it to plates of any size.
+\end{keymsg}
+\begin{itemize}
+  \item The exact operator is separable \eqref{eq:cnn2d_exact}; a CNN does not need to know this, but the learned kernel
+        shows it.
+  \item Inputs with sharp features (chip edges) identify the kernel much better than smooth ones: the design of the
+        training data is part of the model.
+  \item The training of the NumPy CNN is slow (im2col on one CPU core); for larger 2D or 3D fields a library with
+        optimised convolutions (e.g.\ PyTorch) is the practical choice.
+  \item Next step: the ConvLSTM combines the convolution in space with the recurrent state in time (roadmap step 4).
+\end{itemize}
+
+\begin{questions}{Questions on \thesubsection{} (answers: \script{questions/q45\_cnnSpace2D.py})}
+\begin{enumerate}[label=\textbf{Q\arabic*}, leftmargin=2.2em, itemsep=0.3ex]
+\item \qtag{Calc} How many weights has a dense layer that maps a $32 \times 32$ field to a $32 \times 32$ field (with
+  bias), and how many a $3 \times 3$ convolution with one input and one output channel?
+\item \qtag{Calc} The copper plate of \cref{tab:phys_ref} is meshed with $\Delta x = 4$\,mm. What is the largest
+  stable time step of the explicit 5-point scheme ($\mathrm{Fo} \le 1/4$), and how does it compare with $\Delta t$ of the
+  scripts?
+\item \qtag{Calc} Receptive field of two stacked $5 \times 5$ layers, of three $3 \times 3$ layers, and of four
+  $5 \times 5$ layers?
+\item \qtag{Short} Why can the trained CNN run on a $32 \times 64$ plate, but the dense MLP cannot?
+\end{enumerate}
+\end{questions}

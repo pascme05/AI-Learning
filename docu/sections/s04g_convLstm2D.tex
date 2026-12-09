@@ -1,0 +1,192 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Script: convLstm2D.py (V1.0, 08.12.2026)
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\subsection{ConvLSTM: 2D temperature field in time}
+\label{sec:clstm2d}
+
+\begin{card}{Script card: \script{convLstm2D.py}}
+\begin{cardtab}
+\cardrow{Question}{Does the ConvLSTM of \cref{sec:clstm1d} carry over to the plate with chips, i.e.\ can it predict
+the top-view temperature field over time from the chip losses alone?}
+\cardrow{Task}{level D of \cref{tab:levels}: the 2D plane of the reference plate (\cref{sec:phys_ref}), $24 \times 24$ cells $= 96 \times 96$\,mm, 1--4 switching
+chips), sequence to sequence $\vect s_{1:T} \to \vect\theta_{1:T}$ from $\vect\theta_0 = \vect 0$; training on
+$T = 60$ steps, test on 120 steps.}
+\cardrow{Method}{the generic ConvLSTM of \script{convLstm1D.py} with the 2D convolution of \script{cnnSpace2D.py};
+compared with a pointwise LSTM ($1 \times 1$) and a memoryless 2D CNN.}
+\cardrow{Parts}{1) cell and parameters, 2) gradient check, 3) training of the three models, 4) what the cell state
+holds, 5) transfer to a $48 \times 48$ plate.}
+\cardrow{Inputs}{none; settings in \script{setup} (seed 0, $\mathrm{Fo} = 0.25$, $\beta = 0.05$, 64 sequences, $H = 8$,
+$3 \times 3$ kernels, batch 4, 600 iterations). Imports from \script{dnnBasics.py}, \script{cnnSpace1D.py},
+\script{cnnSpace2D.py} and \script{convLstm1D.py}.}
+\cardrow{Outputs}{console report, \script{convLstm2D.png} (\cref{fig:clstm2d}).}
+\cardrow{Run time}{about 3.5\,min on a CPU (NumPy only), mostly BPTT of the ConvLSTM.}
+\cardrow{References}{\cite{Shi2015, Hochreiter1997, Kingma2015}}
+\end{cardtab}
+\end{card}
+
+%=============================================================================================================
+\subsubsection{Idea}
+%=============================================================================================================
+The ConvLSTM was proposed for precipitation nowcasting \cite{Shi2015}, i.e.\ for 2D radar maps that move and change
+in time. The top view of a power module is the same kind of data: a map of chip losses that switches in time and a
+temperature map that follows with a delay and spreads in the plane. Nothing in the cell \eqref{eq:clstm_z}--\eqref{eq:clstm_y}
+depends on the number of spatial dimensions; only the convolution changes from a 3-cell to a $3 \times 3$ stencil.
+The script therefore reuses the cell of \cref{sec:clstm1d} unchanged and passes the 2D convolution of
+\cref{sec:cnn2d} to it. The new view in this subchapter is the unrolled one (\cref{fig:clstm2d_arch}): a stack of maps
+that is carried from step to step.
+
+%=============================================================================================================
+\subsubsection{Equations}
+%=============================================================================================================
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[font=\scriptsize, >={Latex[length=1.6mm]}]
+\def\c{0.2}
+% map: \gmap{x}{y}{fill}
+\newcommand{\gmap}[3]{%
+  \fill[#3] (#1,#2) rectangle ++(6*\c,6*\c);
+  \draw[navy!40, line width=0.2pt, step=\c, shift={(#1,#2)}] (0,0) grid (6*\c,6*\c);
+  \draw[navy, thick] (#1,#2) rectangle ++(6*\c,6*\c);}
+\foreach \k/\t/\lab in {0/1/{t-1}, 1/2/{t}, 2/3/{t+1}} {
+  \pgfmathsetmacro{\x}{\k*4.2}
+  % input map (losses)
+  \gmap{\x}{0}{white}
+  \fill[red!60] (\x+1*\c,1*\c) rectangle ++(2*\c,2*\c);
+  \ifnum\k>0 \fill[red!60] (\x+4*\c,3*\c) rectangle ++(1*\c,2*\c); \fi
+  \draw[navy, thick] (\x,0) rectangle ++(6*\c,6*\c);
+  \node[text=navy, anchor=north] at (\x+3*\c,-0.05) {$\vect s_{\lab}$};
+  % state stack: c (back) and h (front)
+  \pgfmathsetmacro{\v}{12+10*\k}
+  \gmap{\x+0.25}{2.25}{blue!\v}
+  \gmap{\x}{2.0}{navy!\v}
+  \node[text=blue, anchor=south west] at (\x+6*\c+0.27,2.25+6*\c) {$\vect c_{\lab}$};
+  \node[text=navy, anchor=east] at (\x-0.02,2.0+4.5*\c) {$\vect h_{\lab}$};
+  % output map
+  \gmap{\x}{4.4}{green!\v}
+  \node[text=navy, anchor=south] at (\x+3*\c,4.4+6*\c+0.02) {$\hat{\vect\theta}_{\lab}$};
+  % vertical arrows
+  \draw[->, thick, navy] (\x+3*\c,6*\c) -- (\x+3*\c,2.0) node[pos=0.5, right, text=navy] {$\vect W_x *$};
+  \draw[->, thick, navy] (\x+3*\c,2.0+6*\c+0.25) -- (\x+3*\c,4.4) node[pos=0.5, right, text=navy] {$\vect w_y *$};
+}
+% horizontal arrows (state carried in time)
+\foreach \k in {0,1} {
+  \pgfmathsetmacro{\x}{\k*4.2}
+  \draw[->, line width=1.4pt, blue] (\x+6*\c+0.25,2.25+5.6*\c) -- (\x+4.2+0.25,2.25+5.6*\c)
+    node[pos=0.5, above, text=blue] {$\vect f \odot \vect c$};
+  \draw[->, thick, navy] (\x+6*\c,2.0+1*\c) -- (\x+4.2,2.0+1*\c) node[pos=0.5, below, text=navy] {$\vect W_h *\vect h$};
+}
+\draw[->, line width=1.4pt, blue] (-0.9,2.25+5.6*\c) -- (0.25,2.25+5.6*\c);
+\draw[->, line width=1.4pt, blue] (8.4+6*\c+0.25,2.25+5.6*\c) -- (8.4+6*\c+1.0,2.25+5.6*\c);
+% receptive field: 3x3 on h_{t-1} -> one cell of c_t
+\draw[red, line width=1.1pt] (2*\c,2.0+2*\c) rectangle ++(3*\c,3*\c);
+\fill[red] (4.2+0.25+3*\c,2.25+3*\c) rectangle ++(\c,\c);
+\draw[->, red, thick] (5*\c,2.0+5*\c) to[bend right=28] (4.2+0.25+3.5*\c,2.25+4*\c);
+\end{tikzpicture}
+\caption{The 2D ConvLSTM of \script{convLstm2D.py}, unrolled over three steps ($6 \times 6$ of the $24 \times 24$
+cells drawn). Bottom: the chip losses $\vect s_t$, the only input. Middle: the state, a stack of $H = 8$ hidden maps
+$\vect h_t$ (front) and $H$ cell maps $\vect c_t$ (back), carried from step to step; the cell state (thick blue) is
+only scaled by the forget gate and added to. Top: the temperature map read out by a $1 \times 1$ convolution. Red:
+a $3 \times 3$ neighbourhood of $\vect h_{t-1}$ that reaches one cell of $\vect c_t$; over $n$ steps the influence
+grows to $(2n+1) \times (2n+1)$ cells.}
+\label{fig:clstm2d_arch}
+\end{figure}
+
+The cell is \eqref{eq:clstm_z}--\eqref{eq:clstm_y} with the 2D convolution \eqref{eq:cnn2d_conv}, the kernel
+$\vect W \in \R^{4H \times (C_\mathrm{in}+H) \times K \times K}$ and the read-out $\vect w_y \in \R^{1 \times H \times 1
+\times 1}$. The number of weights becomes $4H(C_\mathrm{in}+H)K^2 + 4H + H + 1$, i.e.\ 2633 for $H = 8$, $K = 3$;
+the state has $2 H N_y N_x = 9216$ numbers for $24 \times 24$ cells. The BPTT of \cref{sec:clstm1d} is unchanged; the
+backward pass of the convolution with the ghost-cell folding is that of \cref{sec:cnn2d}.
+
+\textbf{Spatial and temporal reach.} One step of the exact plate model moves heat by about $\sqrt{4\,\mathrm{Fo}}
+= 1$ cell (diffusion length in 2D), so the $3 \times 3$ stencil of one step is sufficient; over the cooling time
+$\tau = 1/\beta = 20$ steps the heat spreads by about $\sqrt{4\,\mathrm{Fo}\,\tau} \approx 4.5$ cells (18\,mm), which the
+recurrence covers without a larger kernel. The cost of one training sequence grows with $T \cdot N_y N_x \cdot H(C_\mathrm{in}+H)
+K^2$, i.e.\ linearly in the number of cells and steps.
+
+\begin{symtab}
+\vect s_t,\ \hat{\vect\theta}_t & chip heating per step and predicted temperature map, $N_y \times N_x$ & K \\
+\vect h_t,\ \vect c_t & hidden and cell state, $H$ maps of $N_y \times N_x$ cells & -- \\
+\vect W & gate kernels, $4H{\times}(C_\mathrm{in}{+}H){\times}K{\times}K$ & -- \\
+\vect W_x,\ \vect W_h & parts of $\vect W$ acting on the input and on the hidden state & -- \\
+\mathrm{Fo},\ \beta,\ \tau & Fourier number and cooling per step, cooling time $1/\beta$ & --, --, steps \\
+\end{symtab}
+
+%=============================================================================================================
+\subsubsection{Results}
+%=============================================================================================================
+\begin{example}{Worked example: console output of \script{convLstm2D.py} (seed 0)}
+\textbf{1) Cell:} $\vect W$ has the shape $32 \times 9 \times 3 \times 3$; ConvLSTM 2633 weights, pointwise LSTM 329,
+memoryless CNN ($1 \to 8 \to 1$, $5 \times 5$) 409.
+
+\textbf{2) Gradient check:} relative errors between $5.7\cdot10^{-11}$ and $7.9\cdot10^{-9}$.
+
+\textbf{3) Training} (\cref{tab:clstm2d}): the ConvLSTM predicts the plate over 120 steps with an RMSE of 0.0022\,K at a
+maximum rise of 0.43\,K, twelve times better than the pointwise LSTM and thirteen times better than the memoryless CNN.
+As in 1D the error stays flat beyond the training length of 60 steps.
+
+\textbf{4) Cell state:} the correlations of the eight cell-state channels with $\vect\theta$ lie between $0.48$ and
+$0.97$ in magnitude; channel 2 reaches $0.971$ and looks like the temperature map (\cref{fig:clstm2d}, bottom right).
+
+\textbf{5) Transfer:} on a $48 \times 48$ plate, never seen in training, the RMSE is 0.0012\,K (maximum rise 0.39\,K;
+the same number of chips on four times the area gives a sparser field, so the RMSE is not directly comparable).
+\end{example}
+
+\begin{table}[h]
+\centering\small
+\caption{Sequence-to-sequence prediction $\vect s_{1:T} \to \vect\theta_{1:T}$ on the plate (part 3). Training: 600
+iterations on batches of 4 sequences of 60 steps, $24 \times 24$ cells. Test: 4 new sequences of 120 steps from
+$\vect\theta_0 = \vect 0$, maximum rise 0.43\,K. RMSE and maximum error over all cells and steps.}
+\label{tab:clstm2d}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Model & Weights & Train (s) & RMSE (K) & Max.\ err.\ (K) \\
+\midrule
+ConvLSTM, $H = 8$, $3 \times 3$ & 2633 & 131 & 0.0022 & 0.036 \\
+Pointwise LSTM, $H = 8$, $1 \times 1$ & 329 & 73 & 0.0255 & 0.221 \\
+CNN without memory, $\vect s_t \to \vect\theta_t$ & 409 & 12 & 0.0292 & 0.371 \\
+ConvLSTM on $48 \times 48$ (transfer) & 2633 & -- & 0.0012 & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\linewidth]{convLstm2D.png}
+\caption{Output of \script{convLstm2D.py}. Left: training error (top) and RMSE over the plate per test step (bottom,
+dotted: training length). Other panels: one test sequence at its hottest step: chip losses, reference, ConvLSTM,
+pointwise LSTM, error of the ConvLSTM on a scale of $\pm 10$\,\% of the maximum, and the cell-state channel with the
+highest correlation to $\vect\theta$. The pointwise LSTM keeps the heat inside the chip footprints.}
+\label{fig:clstm2d}
+\end{figure}
+
+%=============================================================================================================
+\subsubsection{Take-aways}
+%=============================================================================================================
+\begin{keymsg}
+The ConvLSTM generalises from 1D to 2D without a change in the cell: only the convolution changes. With 2633 weights
+it predicts the top-view field of a plate with switching chips from the losses alone, and runs on larger plates.
+\end{keymsg}
+\begin{itemize}
+  \item The pointwise LSTM shows the role of the convolution most clearly: it knows when a chip heats, but not that the
+        heat leaves the chip footprint (\cref{fig:clstm2d}).
+  \item The largest ConvLSTM errors sit at the chip edges in the corner, where the field is steepest and the zero-flux
+        boundary meets the source.
+  \item The NumPy BPTT costs about 0.2\,s per batch of 4 sequences on $24 \times 24$ cells; a plate of the size of a
+        real module with a fine mesh needs a library with optimised convolutions (roadmap row 3d).
+  \item Next steps of the roadmap: the Transformer (attention instead of a local stencil), then the PyTorch versions.
+\end{itemize}
+
+\begin{questions}{Questions on \thesubsection{} (answers: \script{questions/q47\_convLstm2D.py})}
+\begin{enumerate}[label=\textbf{Q\arabic*}, leftmargin=2.2em, itemsep=0.3ex]
+\item \qtag{Calc} Number of weights and size of the state of a 2D ConvLSTM with $H = 16$, $C_\mathrm{in} = 1$,
+  $3 \times 3$ kernels and read-out on a $64 \times 64$ plate?
+\item \qtag{Calc} With $\mathrm{Fo} = 0.25$, heat diffuses about $\sqrt{4\,\mathrm{Fo}\,n}$ cells in $n$ steps. How far
+  is that after 20 steps, and how many ConvLSTM steps with $3 \times 3$ and with $5 \times 5$ kernels are at least
+  needed to reach that far?
+\item \qtag{Calc} Memory of BPTT as in 4.6 (7 arrays per step) for $B = 8$, $T = 200$, $H = 16$ on a $256 \times 256$
+  plate in float64? What would you change?
+\item \qtag{MC} Which addition reduces the drift of a ConvLSTM that is driven by the losses only most directly?
+  (a) a larger kernel \ (b) measured sensor temperatures as extra input channels \ (c) more hidden channels \
+  (d) longer training sequences
+\end{enumerate}
+\end{questions}

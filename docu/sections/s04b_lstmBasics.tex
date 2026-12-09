@@ -1,0 +1,307 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Script: lstmBasics.py (V1.0, 08.12.2026)
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\subsection{Long short-term memory (LSTM)}
+\label{sec:lstm}
+
+\begin{card}{Script card: \script{lstmBasics.py}}
+\begin{cardtab}
+\cardrow{Question}{How does an LSTM cell store information over many time steps, and why does its gradient not
+vanish like the one of a plain recurrent network?}
+\cardrow{Method}{One LSTM layer written from scratch in NumPy: forward pass, backpropagation through time (BPTT),
+Adam; checked against finite differences and (optionally) \script{torch.nn.LSTM}; compared with the MLP of
+\cref{sec:dnn}.}
+\cardrow{Task}{level A of \cref{tab:levels}: one RC element, $P(t) \to \theta(t)$; the 0D mean of the reference plate
+(\cref{sec:phys_ref}), $\tau = 20$ steps $= 0.69$\,s.}
+\cardrow{Parts}{1) forward pass of one cell, 2) gradient check, 3) gradient flow LSTM vs.\ RNN, 4) toy task:
+thermal RC element, 5) comparison with the MLP, 6) comparison with PyTorch.}
+\cardrow{Inputs}{none; settings in \script{setup} (seed 0, $H=16$, $T=100$, $B=32$, 1500 iterations,
+$\tau = 20$ samples, $R_\mathrm{th} = 1$\,K/W; MLP reference $W = 40$, hidden $[32, 32]$). Imports the MLP from
+\script{dnnBasics.py} (part 5).}
+\cardrow{Outputs}{console report, \script{lstmBasics.png} (\cref{fig:lstm}).}
+\cardrow{Run time}{about 20\,s on a CPU (NumPy only).}
+\cardrow{References}{\cite{Hochreiter1997, Gers2000, Bengio1994, Pascanu2013, Jozefowicz2015, Kingma2015}}
+\end{cardtab}
+\end{card}
+
+%=============================================================================================================
+\subsubsection{Idea}
+%=============================================================================================================
+The MLP of \cref{sec:dnn} sees the past only through a fixed window. A recurrent network instead compresses the past of a sequence into a state vector that is updated at every time step. In a
+plain recurrent neural network (RNN) the state is overwritten by a non-linear map at every step,
+$\vect h_t = \tanh(\vect W \vect h_{t-1} + \vect U \vect x_t + \vect b)$. Consequently, the error signal that
+travels backwards in time is multiplied by the same Jacobian at every step and decays (or grows) geometrically
+with the time lag \cite{Bengio1994, Pascanu2013}. The LSTM of Hochreiter and Schmidhuber \cite{Hochreiter1997}
+solves this with a second state, the \emph{cell state} $\vect c_t$, which is not overwritten but \emph{updated
+additively}. In the original cell, the self-connection of $\vect c_t$ had a fixed weight of one, the so-called
+\emph{constant error carousel} (CEC): the error flows back through it unchanged. Gers \textit{et al.}\
+\cite{Gers2000} added the forget gate, so that the cell can also learn to reset its memory; the CEC then becomes a
+carousel with a learnable, input-dependent leakage. This is the cell used today, e.g.\ in \script{torch.nn.LSTM},
+and in this script; a large comparison of its variants found none that is clearly better \cite{Greff2017}.
+
+An illustrative picture for a thermal engineer: the cell state is a heat capacity, the forget gate its
+discharge (the leakage through a thermal resistance), and the input gate the valve through which new heat (the
+candidate $\vect g_t$) is injected. The toy task in \cref{sec:lstm_rc} makes this analogy exact for one RC
+element (level A of \cref{tab:levels}).
+
+%=============================================================================================================
+\subsubsection{Equations}
+%=============================================================================================================
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[font=\scriptsize, >={Latex[length=1.6mm]}]
+\tikzset{gate/.style={rectangle, rounded corners=1.5pt, draw=navy, fill=navy, text=white, minimum width=7mm,
+                      minimum height=5mm, inner sep=1pt},
+         op/.style={circle, draw=navy, fill=white, thick, minimum size=4.5mm, inner sep=0pt, font=\footnotesize},
+         act/.style={ellipse, draw=navy, fill=panel, thick, minimum width=8mm, minimum height=4.5mm, inner sep=0pt},
+         sig/.style={->, thick, navy},
+         cec/.style={->, line width=1.6pt, blue}}
+% cell box
+\draw[rounded corners=4pt, draw=edge, fill=panel!50, thick] (0,-0.1) rectangle (8,4.0);
+% gates
+\node[gate] (fg) at (1.5,1.0) {$\sigma$};
+\node[gate] (ig) at (2.8,1.0) {$\sigma$};
+\node[gate] (gg) at (3.9,1.0) {$\tanh$};
+\node[gate] (og) at (5.4,1.0) {$\sigma$};
+% pointwise operations
+\node[op] (mf) at (1.5,3.3) {$\times$};
+\node[op] (pl) at (3.9,3.3) {$+$};
+\node[op] (mi) at (3.9,2.3) {$\times$};
+\node[act] (tc) at (6.4,2.5) {$\tanh$};
+\node[op] (mo) at (6.4,1.6) {$\times$};
+% cell state line (constant error carousel)
+\draw[cec] (-0.9,3.3) node[left, text=blue] {$\vect c_{t-1}$} -- (mf);
+\draw[cec] (mf) -- (pl);
+\draw[cec] (pl) -- (8.9,3.3) node[right, text=blue] {$\vect c_t$};
+\node[text=blue, anchor=south] at (2.7,3.35) {cell state (CEC)};
+% input line h_{t-1}, x_t
+\draw[thick, navy] (-0.9,0.25) node[left, text=navy] {$\vect h_{t-1}$} -- (5.4,0.25);
+\draw[thick, navy] (0.6,-0.9) node[below, text=navy] {$\vect x_t$} -- (0.6,0.25);
+\fill[navy] (0.6,0.25) circle (1.5pt);
+\foreach \g in {fg, ig, gg, og} { \draw[sig] (\g |- 0,0.25) -- (\g); \fill[navy] (\g |- 0,0.25) circle (1.2pt); }
+% gate outputs
+\draw[sig] (fg) -- node[left, text=navy] {$\vect f_t$} (mf);
+\draw[sig] (ig) |- node[pos=0.25, left, text=navy] {$\vect i_t$} (mi);
+\draw[sig] (gg) -- node[right, text=navy] {$\vect g_t$} (mi);
+\draw[sig] (mi) -- (pl);
+\draw[sig] (og) |- node[pos=0.25, left, text=navy] {$\vect o_t$} (mo);
+\draw[sig] (6.4,3.3) -- (tc);
+\fill[blue] (6.4,3.3) circle (1.5pt);
+\draw[sig] (tc) -- (mo);
+% output
+\draw[thick, navy] (mo) -- (7.4,1.6);
+\fill[navy] (7.4,1.6) circle (1.5pt);
+\draw[sig] (7.4,1.6) |- (8.9,0.25) node[right, text=navy] {$\vect h_t$};
+\draw[sig] (7.4,1.6) -- (7.4,4.7) node[above, text=navy] {$\vect h_t \to \hat y_t = \vect W_y \vect h_t + b_y$};
+\end{tikzpicture}
+\caption{The LSTM cell with forget gate \cite{Hochreiter1997, Gers2000}, as in \script{lstmBasics.py} and
+\script{torch.nn.LSTM}. Dark boxes are layers with weights acting on $[\vect h_{t-1}; \vect x_t]$
+\eqref{eq:lstm_z}--\eqref{eq:lstm_gates}; circles are element-wise operations. The thick blue line is the cell
+state: it is only scaled by $\vect f_t$ and added to \eqref{eq:lstm_c}, which is why the error signal can travel
+along it over many steps \eqref{eq:lstm_jac}.}
+\label{fig:lstm_cell}
+\end{figure}
+
+\textbf{Forward pass.} The cell is drawn in \cref{fig:lstm_cell}. For the input $\vect x_t \in \R^D$, the hidden state $\vect h_t \in \R^H$ and the cell
+state $\vect c_t \in \R^H$, the cell computes (gate order $i, f, g, o$ as in PyTorch):
+\begin{align}
+  \vect z_t &= \vect W_x \vect x_t + \vect W_h \vect h_{t-1} + \vect b
+     = \big[\vect z_i;\, \vect z_f;\, \vect z_g;\, \vect z_o\big] \in \R^{4H}, \label{eq:lstm_z}\\
+  \vect i_t &= \sigm(\vect z_i), \quad \vect f_t = \sigm(\vect z_f), \quad
+  \vect g_t = \tanh(\vect z_g), \quad \vect o_t = \sigm(\vect z_o), \label{eq:lstm_gates}\\
+  \vect c_t &= \vect f_t \had \vect c_{t-1} + \vect i_t \had \vect g_t, \label{eq:lstm_c}\\
+  \vect h_t &= \vect o_t \had \tanh(\vect c_t), \label{eq:lstm_h}\\
+  \hat y_t  &= \vect W_y \vect h_t + b_y, \label{eq:lstm_y}
+\end{align}
+with $\vect h_0 = \vect c_0 = \vect 0$. The sigmoid $\sigm(z) = 1/(1+e^{-z}) \in (0,1)$ acts as a soft switch,
+the hyperbolic tangent bounds the content to $(-1,1)$. Note that \eqref{eq:lstm_c} is the only place where
+$\vect c_{t-1}$ enters, and it does so \emph{linearly}. The layer has $4H(D+H+1)$ weights; with the read-out and
+$D=1$, $H=16$ this gives $1152 + 17 = 1169$ trainable parameters.
+
+\textbf{Training.} The loss is the mean squared error $L = \frac{1}{TB}\sum_{t,b}(\hat y_{t,b} - y_{t,b})^2$. Its
+gradient is computed by BPTT \cite{Werbos1990}, i.e.\ by the chain rule of \cref{sec:prelim} applied backwards over the unrolled
+sequence (see also \cite[Ch.~10]{Goodfellow2016}). In the cell, $\vect c_t$ receives gradient from two paths, from the output of the same step and from
+the next step:
+\begin{equation}
+  \frac{\partial L}{\partial \vect c_t} =
+  \underbrace{\frac{\partial L}{\partial \vect h_t} \had \vect o_t \had \big(1 - \tanh^2(\vect c_t)\big)}_{\text{via } \vect h_t}
+  + \underbrace{\frac{\partial L}{\partial \vect c_{t+1}} \had \vect f_{t+1}}_{\text{via } \vect c_{t+1}\text{ (CEC)}}.
+  \label{eq:lstm_dc}
+\end{equation}
+The weights are updated with Adam \cite{Kingma2015}, gradient-norm clipping at one \cite{Pascanu2013} and a cosine
+decay of the step size \cite{Loshchilov2017}.
+
+\textbf{Gradient flow.} How much of an error at step $k$ arrives at step $0$ is described by the Jacobian of the
+state. For the plain RNN,
+\begin{equation}
+  \frac{\partial \vect h_k}{\partial \vect h_0} = \prod_{t=1}^{k} \mathrm{diag}\big(1 - \vect h_t^2\big)\, \vect W,
+  \qquad
+  \left\| \frac{\partial \vect h_k}{\partial \vect h_0} \right\|_2 \le
+  \prod_{t=1}^{k} \big\|\mathrm{diag}(1-\vect h_t^2)\big\|_2 \, \|\vect W\|_2 ,
+  \label{eq:rnn_jac}
+\end{equation}
+i.e.\ a product of $k$ matrices. Since $0 < 1 - h^2 \le 1$, the product decays geometrically when the largest
+singular value of $\vect W$ is below one \cite{Bengio1994, Pascanu2013}: the network cannot learn dependencies
+over long lags. For the LSTM, the direct (CEC) path of \eqref{eq:lstm_c} gives
+\begin{equation}
+  \left.\frac{\partial \vect c_k}{\partial \vect c_0}\right|_{\text{direct}}
+  = \mathrm{diag}\Big(\prod_{t=1}^{k} \vect f_t\Big),
+  \label{eq:lstm_jac}
+\end{equation}
+a product of \emph{scalars} per unit, without weight matrix and without the derivative of a squashing function.
+With $\vect f_t \equiv 1$ (original CEC \cite{Hochreiter1997}) the error is conserved exactly; with a learned
+$\vect f_t$ close to one it decays only as slowly as the network chooses. The indirect paths through $\vect h_{t-1}$
+and the gates still exist, but the direct path guarantees one route on which the signal survives. The script
+therefore initialises the forget bias to one, so that $\vect f \approx \sigm(1) = 0.73$ at the start and the
+memory is open from the first iteration \cite{Gers2000, Jozefowicz2015}.
+
+\begin{symtab}
+\vect x_t,\ \vect h_t,\ \vect c_t & input, hidden state (output of the cell), cell state (memory) & $D$, $H$, $H$ \\
+\vect i_t,\ \vect f_t,\ \vect o_t & input, forget and output gate, values in $(0,1)$ & $H$ \\
+\vect g_t & candidate content written to the cell, values in $(-1,1)$ & $H$ \\
+\vect W_x,\ \vect W_h,\ \vect b & input weights, recurrent weights, bias (rows stacked as $i,f,g,o$) & $4H{\times}D$, $4H{\times}H$, $4H$ \\
+\vect W_y,\ b_y & linear read-out & $1{\times}H$, $1$ \\
+\sigm,\ \had & logistic sigmoid, element-wise (Hadamard) product & -- \\
+T,\ B,\ H & sequence length, batch size, hidden units & samples, --, -- \\
+L & mean squared error of the prediction & K$^2$ \\
+\end{symtab}
+
+%=============================================================================================================
+\subsubsection{Toy task: a thermal RC element}
+\label{sec:lstm_rc}
+%=============================================================================================================
+The training task is the thermal response of one Foster RC element to a random, piecewise-constant power profile
+$P$ (step lengths of 5--29 samples, levels uniform in 0--1\,W). With the thermal resistance $R_\mathrm{th}$, the
+time constant $\tau = R_\mathrm{th} C_\mathrm{th}$ and a sample time $\Delta t$, the ODE
+$C_\mathrm{th}\dot\theta = P - \theta/R_\mathrm{th}$ is integrated exactly for a zero-order hold of $P$:
+\begin{equation}
+  \theta_{n+1} = a\,\theta_n + (1-a)\,R_\mathrm{th} P_n, \qquad a = e^{-\Delta t/\tau},
+  \label{eq:rc}
+\end{equation}
+where $\theta$ is the temperature rise above ambient in K. Comparing \eqref{eq:rc} with \eqref{eq:lstm_c} shows
+that the cell state has exactly the structure of a discretised first-order lag: a constant forget gate
+$f = a = e^{-1/20} = 0.951$ is the thermal decay per sample, and $i \cdot g$ is the injected heat
+$(1-a)R_\mathrm{th}P$ (within the near-linear range of $\tanh$). In principle, one LSTM unit could therefore
+represent the RC element; the network has to \emph{learn} a memory with a time constant of 20 samples, i.e.\ a
+forget gate near $0.95$. The test sequences are twice as long as the training sequences ($T = 200$ vs.\ 100), so
+the test also checks whether the learned memory extrapolates in time.
+
+%=============================================================================================================
+\subsubsection{Results}
+%=============================================================================================================
+\begin{example}{Worked example: console output of \script{lstmBasics.py} (seed 0)}
+\textbf{1) Forward pass} ($D=1$, $H=4$, $x=0.5$, $\vect h_0=\vect c_0=\vect 0$): the forget gates are
+$\vect f = [0.761, 0.770, 0.741, 0.753]$, close to $\sigm(1)=0.73$ because of the forget bias. Since
+$\vect c_0 = \vect 0$, the first cell state is the injected content only,
+$\vect c_1 = \vect i \had \vect g = [-0.202, 0.197, 0.237, 0.110]$, and
+$\vect h_1 = \vect o\had\tanh(\vect c_1) = [-0.085, 0.104, 0.150, 0.063]$.
+
+\textbf{2) Gradient check} ($T=6$, $B=3$, $H=4$, central differences with $\epsilon = 10^{-6}$): the relative error
+$|g_\mathrm{num} - g_\mathrm{BPTT}|/(|g_\mathrm{num}| + |g_\mathrm{BPTT}|)$ is between $1.0\cdot10^{-10}$
+($b_y$) and $1.2\cdot10^{-6}$ ($\vect W_h$). The analytic BPTT gradient is therefore correct; the slightly larger
+error of $\vect W_h$ is due to its small gradient ($4\cdot10^{-5}$), for which the finite-difference round-off
+dominates.
+
+\textbf{3) Gradient flow} (\cref{tab:lstm_flow}): after 100 steps the RNN gain has dropped to
+$6\cdot10^{-31}$, an average factor of $\approx 0.50$ per step, whereas the direct LSTM path keeps
+$4\cdot10^{-3}$, i.e.\ $\approx 0.95$ per step, the mean value of the forget gates.
+
+\textbf{4) Training} (1500 iterations, 11\,s): the RMSE drops from 0.51\,K to 0.0033\,K (train) and 0.0035\,K
+(test, $T=200$); the maximum test error is 0.016\,K, i.e.\ about 2\,\% of the peak temperature rise of
+$\approx 0.75$\,K. Train and test error are equal, so the memory extrapolates to twice the training length.
+
+\textbf{5) Comparison with the MLP} on the same test data (\cref{tab:lstm_cmp}): the LSTM is 8 times more accurate
+than the MLP with the window $W = 40 = 2\tau$, with half the parameters, because its state carries the whole past.
+
+\textbf{6) PyTorch}: with the same weights, \script{torch.nn.LSTM} reproduces the NumPy output up to float32
+precision (skipped if PyTorch is not installed).
+\end{example}
+
+\begin{table}[h]
+\centering\small
+\caption{Gradient gain over $k$ steps back in time (part 3). RNN: $\|\partial \vect h_k/\partial \vect h_0\|_2$
+for $H=16$, spectral radius of $\vect W$ of 0.9 and random inputs. LSTM: direct path
+$\partial \vect c_k/\partial \vect c_0 = \prod \vect f_t$ (mean over units) for forget gates
+$\vect f_t = \sigm(z)$, $z \sim \mathcal N(3, 0.5^2)$.}
+\label{tab:lstm_flow}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Steps back $k$ & 1 & 10 & 25 & 50 & 100 \\
+\midrule
+RNN  & $1.0\cdot10^{0}$ & $4.2\cdot10^{-3}$ & $3.2\cdot10^{-7}$ & $4.0\cdot10^{-14}$ & $6.2\cdot10^{-31}$ \\
+LSTM & $9.5\cdot10^{-1}$ & $5.8\cdot10^{-1}$ & $2.5\cdot10^{-1}$ & $6.4\cdot10^{-2}$ & $4.4\cdot10^{-3}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\centering\small
+\caption{Training of the RC toy task (part 4). RMSE in K; test sequences have twice the training length.}
+\label{tab:lstm_train}
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+Iteration & 0 & 250 & 500 & 750 & 1000 & 1250 & 1499 \\
+\midrule
+Train RMSE (K) & 0.5055 & 0.0335 & 0.0062 & 0.0049 & 0.0038 & 0.0039 & 0.0033 \\
+Test RMSE (K)  & 0.4486 & 0.0366 & 0.0053 & 0.0045 & 0.0037 & 0.0035 & 0.0035 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\centering\small
+\caption{LSTM vs.\ MLP of \cref{sec:dnn} on the same eight test sequences of length $T = 200$ (part 5). Both trained
+for 1500 iterations with the same optimiser.}
+\label{tab:lstm_cmp}
+\begin{tabular}{@{}lcccl@{}}
+\toprule
+Model & Parameters & Test RMSE (K) & Max.\ error (K) & Memory \\
+\midrule
+MLP, $W = 40$, hidden $[32, 32]$ & 2401 & 0.0277 & 0.1167 & last 40 samples \\
+LSTM, $H = 16$ & 1169 & 0.0035 & 0.0159 & whole past (state $\vect c_t$) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\linewidth]{lstmBasics.png}
+\caption{Output of \script{lstmBasics.py}. Left: training RMSE of the LSTM and of the MLP reference (the spike near iteration 250 is
+a transient instability from which the optimiser recovers within about 100 iterations). Centre: gradient gain over $k$ steps back in time,
+plain RNN vs.\ the direct path of the LSTM cell state (\cref{tab:lstm_flow}). Right: one test sequence of
+twice the training length (dotted line: training length); grey: power $P$ (right axis), solid: RC reference
+$\theta$, dashed: LSTM prediction, dotted red: MLP with $W = 40$.}
+\label{fig:lstm}
+\end{figure}
+
+%=============================================================================================================
+\subsubsection{Take-aways}
+%=============================================================================================================
+\begin{keymsg}
+The LSTM does not avoid the chain rule; it adds a path on which the chain rule multiplies by a gate value close
+to one instead of by a weight matrix and a squashing derivative. That path is the cell state, and for a thermal
+problem it is literally a first-order lag.
+\end{keymsg}
+\begin{itemize}
+  \item The additive update \eqref{eq:lstm_c} is the core idea; all gates are only soft switches around it.
+  \item A gradient check against finite differences is cheap and should accompany every hand-written backward pass.
+  \item The forget-gate bias of one is a small detail with a large effect on the start of training
+        \cite{Jozefowicz2015}.
+  \item Limits: the cell is sequential in time (no parallelism over $t$) and has no notion of space; both are
+        addressed later by the convolution (ConvLSTM) and by attention (Transformer).
+  \item Open points for the next steps: an LSTM with fixed $f = e^{-1/\tau}$ as a physics-informed initialisation;
+        several RC elements (Foster network) to see how the units split the time constants.
+\end{itemize}
+
+\begin{questions}{Questions on \thesubsection{} (answers: \script{questions/q42\_lstmBasics.py})}
+\begin{enumerate}[label=\textbf{Q\arabic*}, leftmargin=2.2em, itemsep=0.3ex]
+\item \qtag{Short} Explain in two sentences why the gradient along the cell state of an LSTM does not vanish as quickly
+  as in a plain RNN.
+\item \qtag{MC} How many parameters has an LSTM layer with input size 1 and $H = 8$ (one bias per gate unit, without
+  read-out)? (a) 288 \quad (b) 320 \quad (c) 329 \quad (d) 1152
+\item \qtag{Calc} With a constant forget gate $f = 0.95$ and $i = 0$: which fraction of $c_0$ is left after 20 steps,
+  after how many steps is it below 1\,\%, and which time constant $\tau$ corresponds to $f$?
+\item \qtag{Calc} One step of a scalar cell: $c_{t-1} = 0.5$, $f = 0.9$, $i = 0.2$, $g = 0.8$, $o = 0.5$. Compute
+  $c_t$ and $h_t$.
+\end{enumerate}
+\end{questions}

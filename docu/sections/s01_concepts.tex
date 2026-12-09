@@ -1,0 +1,306 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Concepts of machine learning and deep learning (no script)
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Concepts of machine learning and deep learning}
+\label{sec:concepts}
+
+This chapter gives the vocabulary that the rest of the log uses, with as little mathematics as possible. Every
+term is explained with an example from the thermal problems of this log (a conductor, a plate with chips, a power
+module). The mathematics follows in \cref{sec:prelim}, the physics in \cref{sec:phys}.
+
+%=============================================================================================================
+\subsection{AI, machine learning, deep learning and generative AI: the onion model}
+%=============================================================================================================
+The four terms are nested like the shells of an onion (\cref{fig:onion}); each inner shell is a special case of the
+outer one \cite{Russell2021, Goodfellow2016, LeCun2015}.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[font=\scriptsize]
+\fill[panel] (0,0) ellipse (3.3 and 2.15);
+\draw[navy, thick] (0,0) ellipse (3.3 and 2.15);
+\fill[navy!20] (0.45,-0.2) ellipse (2.6 and 1.7);
+\draw[navy, thick] (0.45,-0.2) ellipse (2.6 and 1.7);
+\fill[navy!45] (0.85,-0.4) ellipse (1.9 and 1.2);
+\draw[navy, thick] (0.85,-0.4) ellipse (1.9 and 1.2);
+\fill[navy] (1.2,-0.55) ellipse (1.1 and 0.65);
+\node[text=navy, font=\small\bfseries] at (-2.1,1.1) {AI};
+\node[text=navy, font=\small\bfseries] at (-1.45,0.65) {ML};
+\node[text=white, font=\small\bfseries] at (-0.55,0.15) {DL};
+\node[text=white, font=\footnotesize\bfseries, align=center] at (1.2,-0.55) {Generative\\AI};
+\tikzset{ex/.style={anchor=west, text width=8.6cm, align=left}}
+\node[ex] at (3.8,1.65) {\textbf{\color{navy}AI}: any system that acts sensibly, also with hand-written rules.
+  \emph{Example:} a derating table that reduces the current when a sensor exceeds 125\,$^\circ$C.};
+\node[ex] at (3.8,0.55) {\textbf{\color{navy}ML}: the rules are learned from data. \emph{Example:} a regression of
+  $R_\mathrm{th}$ on hand-made features (cooling, distances between chips).};
+\node[ex] at (3.8,-0.55) {\textbf{\color{navy}DL}: deep networks also learn the features. \emph{Example:} an LSTM or
+  CNN that maps raw loss sequences or loss maps to temperatures (\cref{sec:classic}).};
+\node[ex] at (3.8,-1.65) {\textbf{\color{navy}Generative AI}: models of the data distribution that create new
+  samples. \emph{Example:} a model that proposes new chip layouts, or a language model.};
+\end{tikzpicture}
+\caption{The onion model: artificial intelligence (AI) contains machine learning (ML), which contains deep learning
+(DL), which contains generative AI (most generative models today are deep networks).}
+\label{fig:onion}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Artificial intelligence (AI)} is the field of systems that perceive, decide and act in a way that
+        looks intelligent \cite{Russell2021}. It includes search, planning and expert systems, i.e.\ rules written by
+        a person.
+  \item \textbf{Machine learning (ML)}: a program \emph{learns} from experience $E$ for a task $T$ if its performance
+        $P$ on $T$ improves with $E$ \cite{Mitchell1997}. The rules are not written, they are fitted to data. Classical
+        ML (linear regression, support vector machines, decision trees) needs \emph{features} chosen by a person.
+  \item \textbf{Deep learning (DL)} uses networks of many layers that learn the features themselves from raw data,
+        one level of abstraction per layer \cite{LeCun2015, Goodfellow2016}. All networks in \cref{sec:classic} are DL
+        models.
+  \item \textbf{Generative AI} models the distribution of the data and can draw new samples from it: images, text,
+        layouts or temperature fields \cite{Goodfellow2014, Kingma2014, Ho2020}. Large language models are generative
+        models of text.
+\end{itemize}
+
+%=============================================================================================================
+\subsection{The four ingredients of learning}
+%=============================================================================================================
+Every method in this log is defined by four choices; changing one of them gives a different method.
+
+\begin{table}[h]
+\centering\small
+\caption{The four ingredients of a learning method, with the choices of the LSTM in \cref{sec:lstm}.}
+\label{tab:ingredients}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.0cm}X>{\raggedright\arraybackslash}p{4.4cm}@{}}
+\toprule
+Ingredient & Meaning & Example (\cref{sec:lstm}) \\
+\midrule
+Data & pairs of inputs and targets, or only inputs & loss sequences and temperatures of an RC element \\
+Model & a function with free \emph{parameters} (weights) & LSTM cell with 8 hidden units \\
+Loss & one number that says how wrong the model is & mean squared error in K$^2$ \\
+Optimiser & the rule that changes the parameters to lower the loss & Adam with gradient clipping \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Parameters and hyperparameters.} \emph{Parameters} (weights, biases) are learned by the optimiser.
+\emph{Hyperparameters} are chosen before the training: number of layers and units, kernel size, learning rate,
+batch size, number of iterations. In the scripts, the hyperparameters are the entries of \script{setup}.
+
+\textbf{Batch, iteration, epoch.} A \emph{batch} is the set of samples used for one gradient step (one
+\emph{iteration}); an \emph{epoch} is one pass over all training samples.
+
+\textbf{Training, validation and test data.} The model is fitted on the \emph{training} set, the hyperparameters
+are chosen on the \emph{validation} set, and the final error is reported on a \emph{test} set that was never used
+before \cite{Hastie2009}. In this log the test sets are new random loss profiles, often longer than in training or
+on a larger domain.
+
+%=============================================================================================================
+\subsection{Kinds of learning}
+%=============================================================================================================
+\begin{table}[h]
+\centering\small
+\caption{Kinds of learning, by what the data provide \cite{Goodfellow2016, Sutton2018, Devlin2019}.}
+\label{tab:paradigms}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.5cm}X>{\raggedright\arraybackslash}p{5.2cm}@{}}
+\toprule
+Kind & The data provide & Thermal example \\
+\midrule
+Supervised & inputs \emph{and} targets (labels) & losses $\to$ measured temperatures (all scripts of \cref{sec:classic}) \\
+Unsupervised & inputs only; the model finds structure & clustering of operating points, POD modes of fields \\
+Self-supervised & inputs only; the targets are made from the inputs & predict the next step or a masked part of a field \\
+Reinforcement & rewards for actions in an environment & a cooling controller that learns to keep $T_j$ low \\
+Physics-informed & targets \emph{and/or} the residual of known equations & a network that also satisfies the heat equation \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%=============================================================================================================
+\subsection{Kinds of task: regression and classification}
+%=============================================================================================================
+\begin{itemize}
+  \item \textbf{Regression}: the output is a continuous number or field, e.g.\ the junction temperature in K. Typical
+        loss: the mean squared error. All tasks of this log are regression tasks.
+  \item \textbf{Classification}: the output is one of a few classes, e.g.\ ``bond wire intact / lifted''. The network
+        gives one score per class (the \emph{logits}); the \emph{softmax} turns them into probabilities, and the loss
+        is the cross-entropy \cite{Bishop2006}.
+  \item \textbf{Variants}: \emph{forecasting} (regression of future values of a sequence), \emph{segmentation}
+        (classification of every pixel or cell, e.g.\ material map of a module), \emph{anomaly detection} (is this
+        heating curve normal?), \emph{generation} (sample a new field or layout), and \emph{surrogate modelling}
+        (replace an expensive simulation by a fast network, the main use case here).
+\end{itemize}
+
+%=============================================================================================================
+\subsection{Generalisation: underfitting, overfitting and inductive bias}
+%=============================================================================================================
+A model is useful only if it is accurate on data it has not seen, i.e.\ if it \emph{generalises}.
+\begin{itemize}
+  \item \textbf{Underfitting}: the model is too simple; training and test error are both high (a window MLP that is
+        too short for the time constant, \cref{sec:dnn}).
+  \item \textbf{Overfitting}: the model learns the noise of the training data; the training error is low, the test
+        error high. Counter-measures (\emph{regularisation}): more data, fewer parameters, weight decay, dropout,
+        early stopping on the validation error \cite{Goodfellow2016}. The trade-off between the two is the
+        \emph{bias--variance trade-off} \cite{Hastie2009}.
+  \item \textbf{Interpolation and extrapolation}: inside the range of the training data (other loss profiles of the
+        same kind) networks are good; outside of it (a new cooling condition, a much longer time) they can fail
+        without warning. Physics in the structure or in the loss is the main tool against this.
+  \item \textbf{Inductive bias}: the assumptions built into the architecture. A CNN assumes that the same local law
+        holds everywhere, an LSTM that the past matters through a state, an MLP assumes nothing. The more the bias
+        matches the physics, the less data is needed, which is the main lesson of \cref{sec:cnn1d,sec:cnn2d,sec:clstm1d}.
+\end{itemize}
+
+%=============================================================================================================
+\subsection{Data splitting: hold-out, cross-validation and zero-shot}
+\label{sec:splits}
+%=============================================================================================================
+The error on the training data says little about the error on new data. How the data are split decides what a
+reported error means \cite{Hastie2009, Kohavi1995, Arlot2010}.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[font=\scriptsize]
+\tikzset{blk/.style={rectangle, draw=navy, minimum width=1.0cm, minimum height=0.38cm, inner sep=0pt}}
+% hold-out
+\node[anchor=east, text=navy] at (-0.15,1.0) {\textbf{hold-out}};
+\fill[navy!25] (0,0.81) rectangle (3.5,1.19); \fill[blue!40] (3.5,0.81) rectangle (4.25,1.19);
+\fill[red!45] (4.25,0.81) rectangle (5.0,1.19);
+\draw[navy] (0,0.81) rectangle (5.0,1.19) (3.5,0.81) -- (3.5,1.19) (4.25,0.81) -- (4.25,1.19);
+\node at (1.75,1.0) {train}; \node at (3.875,1.0) {val.}; \node at (4.625,1.0) {test};
+% k-fold
+\foreach \r in {1,...,4} {
+  \pgfmathsetmacro{\y}{0.35 - 0.45*\r}
+  \node[anchor=east, text=navy] at (-0.15,\y) {fold run \r};
+  \foreach \c in {1,...,4} {
+    \pgfmathsetmacro{\x}{(\c-1)*1.0625}
+    \ifnum\c=\r \fill[blue!40] (\x,\y-0.19) rectangle ++(1.0625,0.38);
+    \else \fill[navy!25] (\x,\y-0.19) rectangle ++(1.0625,0.38); \fi
+    \draw[navy] (\x,\y-0.19) rectangle ++(1.0625,0.38);
+  }
+  \fill[red!45] (4.25,\y-0.19) rectangle (5.0,\y+0.19); \draw[navy] (4.25,\y-0.19) rectangle (5.0,\y+0.19);
+}
+\node[anchor=west, align=left, text=navy] at (5.3,-0.75) {$k = 4$ folds: each fold is the\\validation set once;\\mean $\pm$ spread of the\\4 errors; test set untouched};
+% time series
+\node[anchor=east, text=navy] at (-0.15,-2.35) {\textbf{time series}};
+\foreach \r/\L in {0/1.5, 1/2.5, 2/3.5} {
+  \pgfmathsetmacro{\y}{-2.0 - 0.45*\r}
+  \fill[navy!25] (7.6,\y-0.17) rectangle ++(\L,0.34); \fill[blue!40] (7.6+\L,\y-0.17) rectangle ++(0.6,0.34);
+  \draw[navy] (7.6,\y-0.17) rectangle ++(\L+0.6,0.34);
+}
+\node[anchor=west, align=left, text=navy] at (0.0,-2.4) {rolling origin: train on the past, validate on the following block;\\never shuffle samples of one sequence across the split};
+\draw[->, navy] (7.6,-3.15) -- (12.0,-3.15) node[right] {$t$};
+\end{tikzpicture}
+\caption{Data splits. Dark: training, blue: validation, red: test. Top: hold-out. Middle: $k$-fold cross-validation
+with a separate test set. Right: rolling-origin split of a time series.}
+\label{fig:splits}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Hold-out}: one split into training, validation and test set (e.g.\ 70/15/15\,\%). Simple, but the error
+        estimate depends on which samples landed in which set, and with few data that variation is large.
+  \item \textbf{$k$-fold cross-validation}: the data (without the test set) are split into $k$ folds; the model is
+        trained $k$ times, each time with another fold as validation set (\cref{fig:splits}). The mean of the $k$
+        errors is the estimate, their spread shows the \emph{variance} of the estimate, i.e.\ how much the result
+        depends on the particular data \cite{Kohavi1995, Arlot2010}. Typical $k = 5$ or 10; $k = N$ is leave-one-out.
+        The $k$ training sets overlap, so the spread underestimates the true variance somewhat. Repeating a training
+        with several random seeds adds the variance from the initialisation and the mini-batches.
+  \item \textbf{Time series and physical data}: neighbouring samples of one sequence are strongly correlated. Shuffling
+        single samples into training and test leaks information and gives a too optimistic error. Split by whole
+        sequences (in this log: every test sequence is a new random loss profile) or by blocks in time, e.g.\ rolling
+        origin \cite{Bergmeir2012}.
+  \item \textbf{Leakage}: any information from the test set in the training, e.g.\ normalisation statistics computed on
+        all data, or a hyperparameter tuned on the test error. The test set is used once, at the end.
+\end{itemize}
+
+The split also defines \emph{which} generalisation is measured:
+\begin{itemize}
+  \item \textbf{In-distribution}: test data from the same distribution as the training data (other loss profiles of
+        the same kind). \textbf{Out-of-distribution}: new conditions outside the training range (a new cooling, a
+        longer time, a larger domain), i.e.\ extrapolation.
+  \item \textbf{Zero-shot}: the model is applied to a new task or condition for which it has seen \emph{no} training
+        data at all \cite{Larochelle2008}, e.g.\ the CNN trained on a $32 \times 32$ plate and evaluated on a
+        $32 \times 64$ plate (\cref{sec:cnn2d}). \textbf{Few-shot}: a handful of examples of the new case is
+        available, either for a short fine-tuning or, in large language models, only as examples in the input
+        \cite{Brown2020}. \textbf{Fine-tuning}: further training of a pre-trained model on the data of the new case.
+\end{itemize}
+
+%=============================================================================================================
+\subsection{Representations: feature, latent space, embedding, token}
+%=============================================================================================================
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[font=\scriptsize, >={Latex[length=1.6mm]}]
+\tikzset{tok/.style={rectangle, draw=navy, fill=white, minimum width=7mm, minimum height=5mm, inner sep=1pt},
+         emb/.style={rectangle, draw=navy, fill=navy!25, minimum width=2.5mm, minimum height=9mm, inner sep=0pt},
+         blk/.style={trapezium, trapezium angle=70, draw=navy, fill=navy, text=white, thick, minimum height=8mm,
+                     inner sep=2pt, shape border rotate=270}}
+% input sequence split into tokens
+\node[anchor=south] at (0.9,1.25) {\textbf{\color{navy}input}: loss profile};
+\draw[navy, thick] (-0.3,0.4) -- (0.1,0.4) -- (0.1,0.95) -- (0.7,0.95) -- (0.7,0.55) -- (1.4,0.55) -- (1.4,1.05)
+  -- (2.1,1.05);
+\foreach \i in {0,1,2} \node[tok] (t\i) at (0.05+\i*0.75,-0.25) {$\vect x_{\i}$};
+\node[anchor=north] at (0.8,-0.6) {tokens (patches)};
+% embeddings
+\foreach \i in {0,1,2} \node[emb] (e\i) at (3.0+\i*0.35,0.3) {};
+\draw[->, thick, navy] (2.3,0.3) -- (2.8,0.3);
+\node[anchor=north, align=center] at (3.35,-0.3) {embeddings\\(one vector each)};
+% encoder
+\node[blk] (enc) at (5.0,0.3) {encoder};
+\draw[->, thick, navy] (3.95,0.3) -- (enc.west);
+% latent
+\node[circle, draw=blue, fill=blue!20, thick, minimum size=9mm, align=center] (z) at (6.7,0.3) {$\vect z$};
+\node[anchor=north, align=center, text=blue] at (6.7,-0.3) {latent space\\(few numbers)};
+\draw[->, thick, navy] (enc.east) -- (z);
+% decoder
+\node[blk, shape border rotate=90] (dec) at (8.4,0.3) {decoder};
+\draw[->, thick, navy] (z) -- (dec.west);
+% output field
+\begin{scope}[shift={(9.6,-0.3)}]
+  \foreach \i in {0,...,5} \foreach \j in {0,...,3} {
+    \pgfmathsetmacro{\v}{max(5, 60-12*abs(\i-2)-10*abs(\j-1))}
+    \fill[blue!\v] (\i*0.22,\j*0.22) rectangle ++(0.22,0.22);}
+  \draw[navy, thick] (0,0) rectangle (6*0.22,4*0.22);
+\end{scope}
+\draw[->, thick, navy] (dec.east) -- (9.55,0.3);
+\node[anchor=north] at (10.26,-0.4) {output: field};
+\end{tikzpicture}
+\caption{Representations in a network: the input is cut into tokens, each token becomes an embedding vector, an
+encoder compresses the information into a point $\vect z$ of the latent space, and a decoder expands it into the
+output, here a temperature field.}
+\label{fig:latent}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Feature}: a number that describes an input, e.g.\ the mean loss of the last minute. In classical ML a
+        person chooses the features; in DL the hidden layers compute them (\emph{representation learning}
+        \cite{Bengio2013}).
+  \item \textbf{Latent space}: the space of the internal variables $\vect z$ of a network, usually much smaller than
+        the input or output. An \emph{autoencoder} learns to compress a field into $\vect z$ and to reconstruct it
+        \cite{Hinton2006}; nearby points in the latent space are similar fields. In \cref{sec:clstm1d} the cell state is
+        a latent field that turned out to hold the temperature.
+  \item \textbf{Embedding}: a learned map from a discrete or raw object to a vector, so that similar objects get
+        similar vectors \cite{Mikolov2013}: a word, a chip type, a material, an operating condition.
+  \item \textbf{Token}: the unit in which a sequence is fed to a Transformer \cite{Vaswani2017}. In language a token is
+        a word or a sub-word \cite{Sennrich2016}; for physical data it is a time window, a patch of a field or a node
+        of a mesh. Every token is first turned into an embedding.
+  \item \textbf{Encoder and decoder}: the encoder maps the input to the latent representation, the decoder maps it to
+        the output (\cref{fig:latent}). Many architectures, from the autoencoder to the Transformer and the neural
+        operator, are of this form.
+  \item \textbf{Attention}: a layer that lets every token weigh all other tokens by their relevance
+        \cite{Vaswani2017}; it is the core of the Transformer (roadmap step 5).
+\end{itemize}
+
+%=============================================================================================================
+\subsection{Discriminative and generative models, foundation models}
+%=============================================================================================================
+\begin{itemize}
+  \item \textbf{Discriminative} models learn the output for a given input, $p(y \mid x)$, or simply $y = f(x)$: all
+        models of \cref{sec:classic}. \textbf{Generative} models learn the distribution of the data, $p(x)$, and can
+        sample new $x$: GAN \cite{Goodfellow2014}, variational autoencoder \cite{Kingma2014}, diffusion model
+        \cite{Ho2020}, and the language models.
+  \item \textbf{Pre-training and fine-tuning}: a large model is first trained on a large, general data set (often
+        self-supervised), then adapted with little data to a specific task \cite{Devlin2019}. A model trained this way
+        on broad data, which serves many tasks, is called a \textbf{foundation model}.
+  \item \textbf{Transfer learning}: reuse of what a model has learned on one problem for another, e.g.\ a CNN trained
+        on one plate and applied to a larger one (\cref{sec:cnn2d}).
+\end{itemize}
+
+\begin{keymsg}
+AI $\supset$ ML $\supset$ DL $\supset$ generative AI. A learning method is fixed by data, model, loss and optimiser; its
+inductive bias decides how much data it needs and how well it extrapolates.
+\end{keymsg}

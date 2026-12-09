@@ -1,0 +1,83 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Overview: roadmap and script register
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section*{Overview: roadmap and script register}
+\addcontentsline{toc}{section}{Overview: roadmap and script register}
+\markboth{Overview}{}
+
+The aim of the repository is to refresh the foundations of machine and deep learning and to work towards
+architectures and losses for spatio-temporal physical problems, i.e.\ heat transfer, Joule heating and their
+coupling. Each step is a small, self-contained script that is written from the equations up, so that every term
+can be printed and checked. The steps build on each other (\cref{fig:roadmap}), after the concepts and the mathematical and physical preliminaries in
+\cref{sec:concepts,sec:prelim,sec:phys}: the feedforward network is the basic building block, the recurrent cell gives the memory in time, the convolution the locality in space, their combination the space--time model, and the
+physics-informed and operator-learning models add the governing equations. The last step looks at the training
+itself, i.e.\ at the shape of the loss landscape around the solution. Every method is first written from scratch in NumPy, so that each equation can be printed and checked; once it is
+understood, the same model is used through PyTorch (\script{torch.nn}), which is faster and is the basis of the later,
+larger steps. All scripts learn the same physical system, a Joule-heated conductor, on one of the levels defined in
+\cref{tab:levels}, so that the architectures can be compared on the same problem against an exact reference.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[node distance=0.2cm]
+\node[wdone] (s1) {\textbf{MLP / DNN}\\window in time};
+\node[wdone, right=of s1] (s2) {\textbf{LSTM}\\memory in time};
+\node[wdone, right=of s2] (s3) {\textbf{CNN}\\locality in space};
+\node[wdone, right=of s3] (s4) {\textbf{ConvLSTM}\\CNN + LSTM};
+\node[wdone, right=of s4] (s5) {\textbf{Transformer}\\attention};
+\node[wnext, below=0.7cm of s5] (s6) {\textbf{PINN}\\physics in the loss};
+\node[wnext, left=of s6] (s7) {\textbf{FNO}\\neural operator};
+\node[wnext, left=of s7] (s8) {\textbf{GAN}\\generative};
+\node[wnext, left=of s8] (s9) {\textbf{Flat minima}\\SAM, sharpness};
+\node[wstep, left=of s9, fill=panel] (s10) {\textbf{Benchmark}\\Joule heating};
+\foreach \a/\b in {s1/s2, s2/s3, s3/s4, s4/s5, s5/s6, s6/s7, s7/s8, s8/s9, s9/s10} \draw[arr] (\a) -- (\b);
+\foreach \n/\k in {s1/1, s2/2, s3/3, s4/4, s5/5, s6/6, s7/7, s8/8, s9/9, s10/10}
+  \node[num] at ($(\n.north west)+(0.1,-0.02)$) {\k};
+\end{tikzpicture}
+\caption{Planned learning path. Filled: documented in this log; white: planned. The order may change; the
+register in \cref{tab:register} is the reference.}
+\label{fig:roadmap}
+\end{figure}
+
+\begin{table}[h]
+\centering\small
+\caption{Script register. One row per script; status: \textbf{done} (script and section complete),
+\emph{draft} (script exists, section incomplete), planned.}
+\label{tab:register}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.5cm}>{\raggedright\arraybackslash}p{2.6cm}
+  >{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{2.2cm}>{\raggedright\arraybackslash}p{1.6cm}
+  >{\raggedright\arraybackslash}p{1.4cm}@{}}
+\toprule
+\# & Script & Topic & Key references & Date & Status \\
+\midrule
+0 & -- & Concepts and terms of ML and DL: onion model, kinds of learning and task, generalisation, latent
+  space, embedding, token (\cref{sec:concepts}) & \cite{Russell2021, LeCun2015} & 08.12.2026 & \textbf{done} \\
+0 & -- & Mathematical preliminaries: loss, gradient, gradient descent, chain rule, backpropagation, gradient
+  check (\cref{sec:prelim}) & \cite{Goodfellow2016, Rumelhart1986} & 08.12.2026 & \textbf{done} \\
+0 & -- & Physical preliminaries: Joule heating, heat conduction, FV and Foster networks, learning
+  tasks A--E (\cref{sec:phys}) & \cite{Bergman2011, Lutz2018} & 08.12.2026 & \textbf{done} \\
+1 & \script{dnnBasics.py} & MLP from scratch on a sliding window: backpropagation, gradient check, window sweep
+  (\cref{sec:dnn}) & \cite{Rumelhart1986, Hornik1989} & 08.12.2026 & \textbf{done} \\
+2 & \script{lstmBasics.py} & LSTM from scratch: forward pass, BPTT, gradient check, gradient flow, thermal RC
+  toy task, comparison with the MLP (\cref{sec:lstm}) & \cite{Hochreiter1997, Gers2000} & 08.12.2026 & \textbf{done} \\
+3a & \script{cnnTime.py} & CNN in time: causal dilated convolutions on the RC series, receptive field,
+  comparison with MLP and LSTM (\cref{sec:cnnt}) & \cite{Waibel1989, Yu2016} & 08.12.2026 & \textbf{done} \\
+3b & \script{cnnSpace1D.py} & CNN in space (1D): convolution as a learned stencil of the heat equation, rollout,
+  data efficiency, transfer to a longer conductor (\cref{sec:cnn1d}) & \cite{LeCun1989, Long2018} & 08.12.2026 & \textbf{done} \\
+3c & \script{cnnSpace2D.py} & CNN in space (2D): plate with chips, separable exact kernel, CNN vs.\ dense MLP,
+  transfer to a larger plate (\cref{sec:cnn2d}) & \cite{LeCun1998, Long2018} & 08.12.2026 & \textbf{done} \\
+3d & -- & PyTorch versions of DNN, LSTM and CNN (\script{torch.nn}), checked against the NumPy scripts & -- & -- & planned \\
+4a & \script{convLstm1D.py} & ConvLSTM (1D): LSTM with convolutions, sequence $\vect s \to \vect\theta$ without
+  temperature input, comparison with pointwise LSTM and CNN, cell state as stored heat (\cref{sec:clstm1d}) & \cite{Shi2015} & 08.12.2026 & \textbf{done} \\
+4b & \script{convLstm2D.py} & ConvLSTM (2D): plate with chips from the losses alone, unrolled view, transfer to a
+  larger plate (\cref{sec:clstm2d}) & \cite{Shi2015} & 08.12.2026 & \textbf{done} \\
+5 & \script{transformerBasics.py} & Transformer from scratch: causal multi-head self-attention, pre-LN block,
+  sinusoidal vs.\ relative positions, chip of the reference plate, comparison with the LSTM (\cref{sec:tf}) &
+  \cite{Vaswani2017, Shaw2018} & 08.12.2026 & \textbf{done} \\
+6 & -- & PINN, physics residual in the loss & -- & -- & planned \\
+7 & -- & Fourier neural operator & -- & -- & planned \\
+8 & -- & GAN & -- & -- & planned \\
+9 & -- & Flat minima, sharpness-aware minimisation & -- & -- & planned \\
+10 & -- & Joule-heating benchmark: all models on one problem & -- & -- & planned \\
+\bottomrule
+\end{tabularx}
+\end{table}

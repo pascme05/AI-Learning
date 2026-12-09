@@ -1,0 +1,235 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%  Title:   AI-Learning
+%  Topic:   Learning log: one section per learning script (idea, light math, figure, results)
+%  File:    learningLog.tex
+%  Author:  Dr. Pascal A. Schirmer
+%  Version: V.1.7
+%  Date:    08.12.2026
+%
+%  Build:   pdflatex learningLog && bibtex learningLog && pdflatex learningLog && pdflatex learningLog
+%           (or: latexmk -pdf learningLog)
+%  Add a script:
+%           1) copy sections/sXX_template.tex to sections/s0<c><x>_<script>.tex (chapter c = 4 classical, 5 advanced,
+%              next free letter) and fill it in, including 2-5 questions and the answer script
+%              questions/q<c><n>_<script>.py
+%           2) add one \input line in the section 'Scripts' below
+%           3) add one row to the script register (sections/s00_overview.tex, tab:register)
+%           4) add new references to learningLog.bib (published sources only)
+%           Figures are taken directly from the repository root (\graphicspath), so re-running a script updates
+%           its figure in the log.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\documentclass[11pt,a4paper]{article}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Packages
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[english]{babel}
+\usepackage[margin=2.2cm, top=2.4cm, bottom=2.4cm]{geometry}
+\usepackage{amsmath, amssymb, mathtools, bm}
+\usepackage{booktabs, tabularx, array}
+\usepackage{graphicx}
+\graphicspath{{../}}
+\usepackage{xcolor}
+\definecolor{navy}{HTML}{1F3A5F}
+\definecolor{blue}{HTML}{2E75B6}
+\definecolor{red}{HTML}{B3261E}
+\definecolor{panel}{HTML}{EEF2F6}
+\definecolor{edge}{HTML}{C9D3DD}
+\definecolor{green}{HTML}{2E7D32}
+\definecolor{teal}{HTML}{0F7C80}
+\definecolor{grey}{HTML}{5B6770}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\usepackage[european]{circuitikz}
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{arrows.meta, positioning, calc, shapes.geometric, fit, backgrounds}
+\usepackage[most]{tcolorbox}
+\usepackage{enumitem}
+\setlist{itemsep=0.45ex, topsep=0.6ex, parsep=0pt, leftmargin=1.4em}
+\usepackage{titlesec}
+\titleformat{\section}{\Large\bfseries\color{navy}}{\thesection}{0.8em}{}
+\titleformat{\subsection}{\large\bfseries\color{navy}}{\thesubsection}{0.6em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries\color{navy}}{\thesubsubsection}{0.6em}{}
+\titlespacing*{\section}{0pt}{3.0ex plus 0.5ex}{1.4ex}
+\titlespacing*{\subsection}{0pt}{2.2ex plus 0.4ex}{1.0ex}
+\titlespacing*{\subsubsection}{0pt}{1.8ex plus 0.3ex}{0.8ex}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true, linkcolor=navy, urlcolor=red, citecolor=navy,
+            pdftitle={AI-Learning --- Learning Log}, pdfauthor={Pascal A. Schirmer}}
+\usepackage{caption}
+\captionsetup{font=footnotesize, labelfont=bf, labelsep=colon}   % captions 2 pt smaller (9 pt)
+\usepackage{etoolbox}
+\AtBeginEnvironment{table}{\small}                                % table contents 1 pt smaller (10 pt)
+\usepackage[capitalise,noabbrev]{cleveref}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{navy}AI-Learning --- Learning Log}
+\fancyhead[R]{\small\color{navy}\leftmark}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\sectionmark}[1]{\markboth{\thesection\ #1}{}}
+\setlength{\headheight}{14pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{1.2ex plus 0.3ex}
+\setlength{\emergencystretch}{3em}
+\renewcommand{\arraystretch}{1.3}
+\usepackage{setspace}
+\setstretch{1.15}
+\usepackage{tocloft}
+\setlength{\cftbeforesecskip}{0.35ex}
+\setlength{\cftbeforesubsecskip}{0pt}
+\renewcommand{\cftsecfont}{\bfseries\color{navy}}
+\renewcommand{\cftsecpagefont}{\bfseries\color{navy}}
+\renewcommand{\cfttoctitlefont}{\Large\bfseries\color{navy}}
+\setlength{\cftbeforetoctitleskip}{0pt}
+\setlength{\cftaftertoctitleskip}{1ex}
+\setcounter{tocdepth}{2}            % chapters and subchapters (4.1, ...) only
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Building blocks
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Math shortcuts
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\vect}[1]{\bm{#1}}
+\newcommand{\had}{\odot}
+\newcommand{\sigm}{\sigma}
+\newcommand{\script}[1]{\texttt{#1}}
+
+% Script card: file, topic, question, inputs, outputs, run time (first box of every section)
+\newtcolorbox{card}[1]{enhanced, colback=panel, colframe=navy, boxrule=0.6pt, arc=2pt,
+  left=8pt, right=8pt, top=6pt, bottom=6pt, before skip=10pt, after skip=10pt, fonttitle=\bfseries, title={#1},
+  coltitle=white, colbacktitle=navy}
+% Questions at the end of a subchapter (no answers; the answers are computed in questions/q4x_<script>.py)
+\newtcolorbox{questions}[1]{enhanced, colback=white, colframe=teal, boxrule=0.6pt, arc=2pt, leftrule=3pt,
+  left=8pt, right=8pt, top=5pt, bottom=5pt, before skip=10pt, after skip=10pt, fonttitle=\bfseries\small,
+  title={#1}, coltitle=teal, colbacktitle=white, attach title to upper={\par}, fontupper=\small}
+\newcommand{\qtag}[1]{\textcolor{teal}{\textbf{[#1]}}~}
+\newcommand{\cardrow}[2]{\textbf{\color{navy}#1} & #2 \\}
+\newenvironment{cardtab}{\small\tabularx{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.4cm}X@{}}}{\endtabularx}
+
+% Worked example (blue frame), key message (navy bar)
+\newtcolorbox{example}[1]{enhanced, colback=white, colframe=blue, boxrule=0.6pt, arc=2pt, leftrule=3pt,
+  left=8pt, right=8pt, top=6pt, bottom=6pt, before skip=10pt, after skip=10pt, fonttitle=\bfseries\small,
+  title={#1}, coltitle=blue, colbacktitle=white, attach title to upper={\par}, fontupper=\small}
+\newtcolorbox{keymsg}{enhanced, colback=panel, colframe=panel, leftrule=4pt, arc=0pt,
+  borderline west={4pt}{0pt}{navy}, left=10pt, top=6pt, bottom=6pt, before skip=10pt, after skip=10pt,
+  fontupper=\bfseries}
+
+% Symbol table: symbol, meaning, unit / shape
+\newenvironment{symtab}{\par\footnotesize\tabularx{\linewidth}{@{}>{$}l<{$}X>{\raggedright\arraybackslash}p{3.2cm}@{}}
+\toprule Symbol & Meaning & Unit / shape \\ \midrule}{\bottomrule\endtabularx\par}
+
+% Roadmap chain
+\tikzset{
+  wstep/.style={rectangle, rounded corners=2pt, draw=navy, fill=panel, thick, text width=1.95cm,
+               minimum height=1.15cm, align=center, font=\scriptsize},
+  wdone/.style={wstep, fill=navy, text=white},
+  wnext/.style={wstep, fill=white, draw=edge, text=grey},
+  num/.style={circle, fill=blue, text=white, font=\scriptsize\bfseries, inner sep=1.2pt},
+  arr/.style={-{Latex[length=2mm]}, thick, navy},
+}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\begin{document}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Title page
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\begin{titlepage}
+\centering
+\vspace*{2.0cm}
+\begin{tikzpicture}
+  % small mark: a recurrent cell with its self-loop (the memory) and a thermal RC symbol
+  \node[rectangle, rounded corners=3pt, draw=navy, fill=navy, minimum width=2.2cm, minimum height=1.4cm,
+        text=white, font=\Large\bfseries] (c) {AI};
+  \draw[-{Latex[length=2.5mm]}, very thick, blue] (c.north east) to[out=70, in=110, looseness=2.2] (c.north west);
+  \draw[-{Latex[length=2.5mm]}, very thick, navy] ($(c.west)+(-1.4,0)$) -- (c.west);
+  \draw[-{Latex[length=2.5mm]}, very thick, navy] (c.east) -- ($(c.east)+(1.4,0)$);
+\end{tikzpicture}\par
+\vspace{1.2cm}
+{\Huge\bfseries\color{navy} AI-Learning\par}
+\vspace{0.4cm}
+{\Large Learning Log: from the perceptron to neural operators\par}
+\vspace{0.3cm}
+{\large\color{grey} one section per script \textbullet{} light math \textbullet{} figures \textbullet{} results\par}
+\vspace{1.5cm}
+\begin{minipage}{0.84\linewidth}
+\begin{keymsg}
+Every learning script of the repository gets one section in this log: the question it answers, the few
+equations that matter, the figure it produces and the numbers it prints. The path leads from the basic building
+blocks (MLP, LSTM, CNN) to architectures for spatio-temporal physical problems (ConvLSTM, Transformer, PINN, FNO,
+GAN) and to the loss landscape (flat minima, SAM), with heat transfer as the common example.
+\end{keymsg}
+\end{minipage}
+\vfill
+{\large AI-Learning \textbullet{} V.1.7 \textbullet{} Living document\par}
+\vspace{0.3cm}
+{\large Dr.\ Pascal A.\ Schirmer\par}
+\vspace{0.2cm}
+{\large 08.12.2026\par}
+\end{titlepage}
+
+{\setstretch{1.0}\tableofcontents}
+\vspace{0.5cm}
+
+\begin{card}{How to read this log}
+\begin{cardtab}
+\cardrow{Structure}{\cref{sec:concepts} gives the concepts and terms of ML and DL, \cref{sec:prelim,sec:phys} the
+mathematical and physical preliminaries; from \cref{sec:classic} on, every subchapter belongs to one script.}
+\cardrow{Each subchapter}{starts with a \emph{script card} (file, question, inputs, outputs, run time), then the idea,
+an architecture drawing, the equations with a symbol table, a blue \emph{worked example} with the printed numbers, the
+figure and the take-aways. It ends with 2--5 \emph{questions} (short answer, multiple choice, calculation); the
+answers are printed by \script{questions/q4x\_<script>.py}.}
+\cardrow{Equations}{use the same symbols as the docstrings of the scripts; references are numbered as there, but
+collected in one bibliography here.}
+\cardrow{Results}{are the console output of the script with the default \script{setup} (seed 0). Re-running a script
+updates its figure in this log automatically; the numbers in the text must be updated by hand.}
+\end{cardtab}
+\end{card}
+
+\clearpage
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Overview and script register
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\input{sections/s00_overview}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Chapters (concepts, preliminaries, then one subchapter per script in the order of the roadmap)
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\clearpage
+\input{sections/s01_concepts}
+\clearpage
+\input{sections/s02_preliminaries}
+\clearpage
+\input{sections/s03_physics}
+\clearpage
+\input{sections/s04_classicalDL}
+\input{sections/s04a_dnnBasics}
+\clearpage
+\input{sections/s04b_lstmBasics}
+\clearpage
+\input{sections/s04c_cnnTime}
+\clearpage
+\input{sections/s04d_cnnSpace1D}
+\clearpage
+\input{sections/s04e_cnnSpace2D}
+\clearpage
+\input{sections/s04f_convLstm1D}
+\clearpage
+\input{sections/s04g_convLstm2D}
+\clearpage
+\input{sections/s05_advancedDL}
+\input{sections/s05a_transformer}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% References
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\clearpage
+\bibliographystyle{ieeetr}
+\bibliography{learningLog}
+
+\end{document}

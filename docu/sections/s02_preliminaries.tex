@@ -1,0 +1,148 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Mathematical preliminaries: loss, gradient, gradient descent, chain rule, backpropagation, gradient check
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Mathematical preliminaries}
+\label{sec:prelim}
+
+All scripts of this log train a parametrised function by gradient descent, and all of them compute the gradient
+with the chain rule, written backwards (backpropagation). This section collects the few tools that are needed for
+that, in the notation of the later sections, and works through them once with numbers. Standard references are
+\cite[Ch.~4--6, 8]{Goodfellow2016} and \cite[Ch.~5]{Bishop2006}.
+
+%=============================================================================================================
+\subsection{Notation, model and loss}
+%=============================================================================================================
+Scalars are written in italic ($x$), vectors in bold lower case ($\vect x$), matrices in bold upper case
+($\vect W$); $\had$ is the element-wise product and $(\cdot)^\top$ the transpose. A data set holds $N$ pairs
+$\{(\vect x_n, y_n)\}_{n=1}^{N}$ of an input and a target. A model is a function $\hat y = f(\vect x; \vect\vartheta)$
+with the vector $\vect\vartheta \in \R^{P}$ of all $P$ trainable parameters (weights and biases). Training means to
+choose $\vect\vartheta$ such that the \emph{loss}, the mean error over the data, is small. For regression this is
+the mean squared error (MSE):
+\begin{equation}
+  L(\vect\vartheta) = \frac{1}{N} \sum_{n=1}^{N} \big(f(\vect x_n; \vect\vartheta) - y_n\big)^2 .
+  \label{eq:pre_mse}
+\end{equation}
+The MSE is not arbitrary: if the targets scatter around the model with independent Gaussian noise, minimising
+\eqref{eq:pre_mse} is the same as maximising the likelihood of the data \cite[Ch.~5.5]{Goodfellow2016}. The root of
+the MSE, $\mathrm{RMSE} = \sqrt{L}$, has the unit of the target (K in this log) and is used for reporting.
+
+%=============================================================================================================
+\subsection{Gradient and Jacobian}
+%=============================================================================================================
+The \emph{gradient} of a scalar function $L(\vect\vartheta)$ collects its partial derivatives,
+\begin{equation}
+  \nabla_{\vect\vartheta} L = \left[\frac{\partial L}{\partial \vartheta_1}, \dots,
+  \frac{\partial L}{\partial \vartheta_P}\right]^\top \in \R^{P},
+  \qquad
+  L(\vect\vartheta + \Delta\vect\vartheta) \approx L(\vect\vartheta) + \nabla_{\vect\vartheta} L^\top \Delta\vect\vartheta .
+  \label{eq:pre_grad}
+\end{equation}
+The first-order Taylor expansion on the right shows its meaning: among all steps of a fixed length, the change of
+$L$ is largest along $\nabla L$ and most negative along $-\nabla L$. For a vector function $\vect y = \vect g(\vect x)$
+with $\vect x \in \R^{n}$ and $\vect y \in \R^{m}$, the derivatives form the \emph{Jacobian}
+$\vect J = \partial \vect y / \partial \vect x \in \R^{m \times n}$ with the entries $J_{ij} = \partial y_i / \partial x_j$.
+Two Jacobians appear again and again: for a linear map $\vect z = \vect W \vect a + \vect b$ it is
+$\partial \vect z / \partial \vect a = \vect W$, and for an element-wise activation $\vect a = \phi(\vect z)$ it is the
+diagonal matrix $\mathrm{diag}(\phi'(\vect z))$, e.g.\ $\phi'(z) = 1 - \tanh^2(z)$ and $\sigm'(z) = \sigm(z)(1-\sigm(z))$.
+
+%=============================================================================================================
+\subsection{Gradient descent}
+%=============================================================================================================
+Gradient descent follows the negative gradient with a step size (learning rate) $\eta > 0$:
+\begin{equation}
+  \vect\vartheta_{k+1} = \vect\vartheta_{k} - \eta\, \nabla_{\vect\vartheta} L(\vect\vartheta_{k}),
+  \qquad
+  L(\vect\vartheta_{k+1}) \approx L(\vect\vartheta_{k}) - \eta\, \|\nabla L\|^2 \le L(\vect\vartheta_{k}).
+  \label{eq:pre_gd}
+\end{equation}
+For a thermal engineer, \eqref{eq:pre_gd} is the explicit Euler method with time step $\eta$ applied to the
+\emph{gradient flow} $\dot{\vect\vartheta} = -\nabla L(\vect\vartheta)$. It inherits the stability limit of the
+explicit Euler method: for a quadratic loss $L = \tfrac{1}{2}\lambda\vartheta^2$ the update is
+$\vartheta_{k+1} = (1 - \eta\lambda)\vartheta_k$, which converges only for $\eta < 2/\lambda$. For a general loss,
+$\lambda$ is the largest eigenvalue of the Hessian $\nabla^2 L$, i.e.\ the sharpest curvature, which is why the
+curvature of the loss landscape (flat vs.\ sharp minima, step 9 of the roadmap) matters for training.
+
+In practice the gradient is computed on a random mini-batch of $B \ll N$ samples instead of all data. This
+\emph{stochastic} gradient is an unbiased but noisy estimate of the full gradient, and the method converges for a
+suitably decreasing step size \cite{Robbins1951}. The scripts use Adam \cite{Kingma2015}, which scales the step of
+every parameter by running estimates of the first and second moment of its gradient,
+\begin{equation}
+  \vect m_k = \beta_1 \vect m_{k-1} + (1-\beta_1)\vect g_k, \quad
+  \vect v_k = \beta_2 \vect v_{k-1} + (1-\beta_2)\vect g_k^2, \quad
+  \vect\vartheta_{k} = \vect\vartheta_{k-1} - \eta\, \frac{\hat{\vect m}_k}{\sqrt{\hat{\vect v}_k} + \epsilon},
+  \label{eq:pre_adam}
+\end{equation}
+with $\vect g_k = \nabla L$ of the mini-batch, the bias-corrected moments $\hat{\vect m}_k = \vect m_k/(1-\beta_1^k)$,
+$\hat{\vect v}_k = \vect v_k/(1-\beta_2^k)$ and the defaults $\beta_1 = 0.9$, $\beta_2 = 0.999$,
+$\epsilon = 10^{-8}$. The step is therefore about $\eta$ per parameter, independent of the scale of its gradient.
+
+%=============================================================================================================
+\subsection{Chain rule and backpropagation}
+%=============================================================================================================
+A network is a chain of simple functions, e.g.\ $\vect x \to \vect z_1 \to \vect a_1 \to \dots \to \hat y \to L$.
+The chain rule gives the derivative of the loss with respect to an intermediate variable $\vect u$ from the one of
+its successor $\vect v = \vect g(\vect u)$:
+\begin{equation}
+  \frac{\partial L}{\partial \vect u} = \left(\frac{\partial \vect v}{\partial \vect u}\right)^{\!\top}
+  \frac{\partial L}{\partial \vect v} .
+  \label{eq:pre_chain}
+\end{equation}
+Applied from the loss backwards, every step needs only the local Jacobian and the gradient that arrives from
+above. This is \emph{backpropagation} \cite{Rumelhart1986}, the reverse mode of automatic differentiation
+\cite{Baydin2018}: one backward pass gives the gradient with respect to all $P$ parameters for about the cost of
+one forward pass, whereas finite differences would need $P$ (or $2P$) forward passes. For the two building blocks
+above, with the \emph{error signal} $\vect\delta = \partial L / \partial \vect z$:
+\begin{align}
+  \vect z = \vect W \vect a + \vect b: &\quad
+  \frac{\partial L}{\partial \vect W} = \vect\delta\, \vect a^\top, \quad
+  \frac{\partial L}{\partial \vect b} = \vect\delta, \quad
+  \frac{\partial L}{\partial \vect a} = \vect W^\top \vect\delta, \label{eq:pre_lin}\\
+  \vect a = \phi(\vect z): &\quad
+  \frac{\partial L}{\partial \vect z} = \frac{\partial L}{\partial \vect a} \had \phi'(\vect z). \label{eq:pre_act}
+\end{align}
+For a mini-batch the gradients of the samples are summed (the $1/N$ of the loss is already in $\partial L/\partial\hat y$).
+Equations \eqref{eq:pre_lin}--\eqref{eq:pre_act} are all that is needed for the MLP (\cref{sec:dnn}); the LSTM
+(\cref{sec:lstm}) adds the product rule for the gates and the unrolling in time (BPTT).
+
+\begin{example}{Worked example: one neuron, one sample, one step}
+Network $\hat y = w_2 \tanh(w_1 x)$, loss $L = (\hat y - y)^2$, with $x = 1$, $y = 1$, $w_1 = 0.5$, $w_2 = 1$.
+
+\textbf{Forward:} $z = w_1 x = 0.5$, \ $a = \tanh(z) = 0.4621$, \ $\hat y = w_2 a = 0.4621$, \ $L = (0.4621-1)^2 = 0.2893$.
+
+\textbf{Backward} (each line uses only the line above and a local derivative):
+\begin{align*}
+  \partial L/\partial \hat y &= 2(\hat y - y) = -1.0758, \\
+  \partial L/\partial w_2 &= \partial L/\partial \hat y \cdot a = -0.4971, \qquad
+  \partial L/\partial a = \partial L/\partial \hat y \cdot w_2 = -1.0758, \\
+  \partial L/\partial z &= \partial L/\partial a \cdot (1 - a^2) = -1.0758 \cdot 0.7864 = -0.8460, \\
+  \partial L/\partial w_1 &= \partial L/\partial z \cdot x = -0.8460 .
+\end{align*}
+\textbf{Check:} central differences with $\epsilon = 10^{-6}$ give $-0.84603$ and $-0.49713$.
+\textbf{Step:} with $\eta = 0.5$, $w_1 \to 0.923$, $w_2 \to 1.249$ and the loss drops from 0.2893 to 0.0084.
+\end{example}
+
+%=============================================================================================================
+\subsection{Checking a gradient}
+%=============================================================================================================
+A hand-written backward pass is checked against the central difference quotient
+\begin{equation}
+  \frac{\partial L}{\partial \vartheta_j} \approx \frac{L(\vect\vartheta + \epsilon \vect e_j) - L(\vect\vartheta - \epsilon \vect e_j)}{2\epsilon},
+  \qquad
+  e_\mathrm{rel} = \frac{|g_\mathrm{num} - g_\mathrm{ana}|}{|g_\mathrm{num}| + |g_\mathrm{ana}|},
+  \label{eq:pre_fd}
+\end{equation}
+where $\vect e_j$ is the $j$-th unit vector. The truncation error of the central difference is of order
+$\epsilon^2$, while round-off grows as $\epsilon_\mathrm{mach}/\epsilon$; with $\epsilon = 10^{-6}$ in double
+precision, a correct gradient gives $e_\mathrm{rel}$ of about $10^{-6}$ or below, and an error in the backward pass
+typically gives $10^{-2}$ or more. Every script of this log runs this check before it trains.
+
+\begin{symtab}
+\vect x,\ y,\ \hat y & input, target, prediction & --, K, K \\
+\vect\vartheta,\ P & vector of all trainable parameters, its length & $P$ \\
+L & loss (mean squared error) & K$^2$ \\
+\nabla L,\ \vect J & gradient of the loss, Jacobian of a vector function & $P$, $m{\times}n$ \\
+\eta,\ B & step size (learning rate), mini-batch size & --, -- \\
+\vect z,\ \vect a,\ \phi & pre-activation, activation, activation function & -- \\
+\vect\delta & error signal $\partial L/\partial \vect z$ of a layer & -- \\
+\epsilon & step of the finite difference & -- \\
+\end{symtab}

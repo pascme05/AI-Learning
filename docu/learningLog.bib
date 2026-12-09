@@ -1,0 +1,532 @@
+% =====================================================================================================================
+% AI-Learning learning log: references (published sources only), grouped by script
+% =====================================================================================================================
+
+% ---------------------------------------------------------------------------------------------------------------------
+% General
+% ---------------------------------------------------------------------------------------------------------------------
+@book{Goodfellow2016,
+  author    = {Goodfellow, Ian and Bengio, Yoshua and Courville, Aaron},
+  title     = {Deep Learning},
+  publisher = {MIT Press},
+  address   = {Cambridge, MA},
+  year      = {2016}
+}
+
+@article{Werbos1990,
+  author  = {Werbos, Paul J.},
+  title   = {Backpropagation through time: What it does and how to do it},
+  journal = {Proceedings of the IEEE},
+  volume  = {78},
+  number  = {10},
+  pages   = {1550--1560},
+  year    = {1990},
+  doi     = {10.1109/5.58337}
+}
+
+@inproceedings{Kingma2015,
+  author    = {Kingma, Diederik P. and Ba, Jimmy},
+  title     = {Adam: A method for stochastic optimization},
+  booktitle = {Proc. 3rd Int. Conf. Learning Representations (ICLR)},
+  address   = {San Diego, CA, USA},
+  year      = {2015}
+}
+
+@inproceedings{Loshchilov2017,
+  author    = {Loshchilov, Ilya and Hutter, Frank},
+  title     = {{SGDR}: Stochastic gradient descent with warm restarts},
+  booktitle = {Proc. 5th Int. Conf. Learning Representations (ICLR)},
+  address   = {Toulon, France},
+  year      = {2017}
+}
+
+% ---------------------------------------------------------------------------------------------------------------------
+% 1: lstmBasics.py
+% ---------------------------------------------------------------------------------------------------------------------
+@article{Hochreiter1997,
+  author  = {Hochreiter, Sepp and Schmidhuber, J{\"u}rgen},
+  title   = {Long short-term memory},
+  journal = {Neural Computation},
+  volume  = {9},
+  number  = {8},
+  pages   = {1735--1780},
+  year    = {1997},
+  doi     = {10.1162/neco.1997.9.8.1735}
+}
+
+@article{Gers2000,
+  author  = {Gers, Felix A. and Schmidhuber, J{\"u}rgen and Cummins, Fred},
+  title   = {Learning to forget: Continual prediction with {LSTM}},
+  journal = {Neural Computation},
+  volume  = {12},
+  number  = {10},
+  pages   = {2451--2471},
+  year    = {2000},
+  doi     = {10.1162/089976600300015015}
+}
+
+@article{Bengio1994,
+  author  = {Bengio, Yoshua and Simard, Patrice and Frasconi, Paolo},
+  title   = {Learning long-term dependencies with gradient descent is difficult},
+  journal = {IEEE Transactions on Neural Networks},
+  volume  = {5},
+  number  = {2},
+  pages   = {157--166},
+  year    = {1994},
+  doi     = {10.1109/72.279181}
+}
+
+@inproceedings{Pascanu2013,
+  author    = {Pascanu, Razvan and Mikolov, Tomas and Bengio, Yoshua},
+  title     = {On the difficulty of training recurrent neural networks},
+  booktitle = {Proc. 30th Int. Conf. Machine Learning (ICML)},
+  series    = {PMLR},
+  volume    = {28},
+  number    = {3},
+  pages     = {1310--1318},
+  address   = {Atlanta, GA, USA},
+  year      = {2013}
+}
+
+@inproceedings{Jozefowicz2015,
+  author    = {Jozefowicz, Rafal and Zaremba, Wojciech and Sutskever, Ilya},
+  title     = {An empirical exploration of recurrent network architectures},
+  booktitle = {Proc. 32nd Int. Conf. Machine Learning (ICML)},
+  series    = {PMLR},
+  volume    = {37},
+  pages     = {2342--2350},
+  address   = {Lille, France},
+  year      = {2015}
+}
+
+@article{Greff2017,
+  author  = {Greff, Klaus and Srivastava, Rupesh K. and Koutn{\'i}k, Jan and Steunebrink, Bas R. and Schmidhuber, J{\"u}rgen},
+  title   = {{LSTM}: A search space odyssey},
+  journal = {IEEE Transactions on Neural Networks and Learning Systems},
+  volume  = {28},
+  number  = {10},
+  pages   = {2222--2232},
+  year    = {2017},
+  doi     = {10.1109/TNNLS.2016.2582924}
+}
+
+% ---------------------------------------------------------------------------------------------------------------------
+% Preliminaries and dnnBasics.py
+% ---------------------------------------------------------------------------------------------------------------------
+@book{Bishop2006,
+  author    = {Bishop, Christopher M.},
+  title     = {Pattern Recognition and Machine Learning},
+  publisher = {Springer},
+  address   = {New York, NY},
+  year      = {2006}
+}
+
+@article{Rumelhart1986,
+  author  = {Rumelhart, David E. and Hinton, Geoffrey E. and Williams, Ronald J.},
+  title   = {Learning representations by back-propagating errors},
+  journal = {Nature},
+  volume  = {323},
+  number  = {6088},
+  pages   = {533--536},
+  year    = {1986},
+  doi     = {10.1038/323533a0}
+}
+
+@article{Robbins1951,
+  author  = {Robbins, Herbert and Monro, Sutton},
+  title   = {A stochastic approximation method},
+  journal = {The Annals of Mathematical Statistics},
+  volume  = {22},
+  number  = {3},
+  pages   = {400--407},
+  year    = {1951},
+  doi     = {10.1214/aoms/1177729586}
+}
+
+@article{Baydin2018,
+  author  = {Baydin, At{\i}l{\i}m G{\"u}ne{\c{s}} and Pearlmutter, Barak A. and Radul, Alexey Andreyevich and Siskind, Jeffrey Mark},
+  title   = {Automatic differentiation in machine learning: a survey},
+  journal = {Journal of Machine Learning Research},
+  volume  = {18},
+  number  = {153},
+  pages   = {1--43},
+  year    = {2018}
+}
+
+@article{Hornik1989,
+  author  = {Hornik, Kurt and Stinchcombe, Maxwell and White, Halbert},
+  title   = {Multilayer feedforward networks are universal approximators},
+  journal = {Neural Networks},
+  volume  = {2},
+  number  = {5},
+  pages   = {359--366},
+  year    = {1989},
+  doi     = {10.1016/0893-6080(89)90020-8}
+}
+
+@inproceedings{Glorot2010,
+  author    = {Glorot, Xavier and Bengio, Yoshua},
+  title     = {Understanding the difficulty of training deep feedforward neural networks},
+  booktitle = {Proc. 13th Int. Conf. Artificial Intelligence and Statistics (AISTATS)},
+  series    = {PMLR},
+  volume    = {9},
+  pages     = {249--256},
+  address   = {Sardinia, Italy},
+  year      = {2010}
+}
+
+% ---------------------------------------------------------------------------------------------------------------------
+% Physical preliminaries
+% ---------------------------------------------------------------------------------------------------------------------
+@book{Bergman2011,
+  author    = {Bergman, Theodore L. and Lavine, Adrienne S. and Incropera, Frank P. and DeWitt, David P.},
+  title     = {Fundamentals of Heat and Mass Transfer},
+  edition   = {7th},
+  publisher = {John Wiley \& Sons},
+  address   = {Hoboken, NJ},
+  year      = {2011}
+}
+
+@book{Patankar1980,
+  author    = {Patankar, Suhas V.},
+  title     = {Numerical Heat Transfer and Fluid Flow},
+  publisher = {Hemisphere Publishing},
+  address   = {Washington, DC},
+  year      = {1980}
+}
+
+@book{Lutz2018,
+  author    = {Lutz, Josef and Schlangenotto, Heinrich and Scheuermann, Uwe and De Doncker, Rik},
+  title     = {Semiconductor Power Devices: Physics, Characteristics, Reliability},
+  edition   = {2nd},
+  publisher = {Springer},
+  address   = {Cham},
+  year      = {2018}
+}
+
+@misc{JESD51-14,
+  author       = {{JEDEC Solid State Technology Association}},
+  title        = {{JESD51-14}: Transient Dual Interface Test Method for the Measurement of the Thermal Resistance
+                  Junction-to-Case of Semiconductor Devices with Heat Flow Through a Single Path},
+  howpublished = {JEDEC Standard},
+  year         = {2010}
+}
+
+@misc{IEC60028,
+  author       = {{International Electrotechnical Commission}},
+  title        = {{IEC} 60028: International Standard of Resistance for Copper},
+  howpublished = {IEC Standard},
+  year         = {1925}
+}
+
+@book{Franklin1998,
+  author    = {Franklin, Gene F. and Powell, J. David and Workman, Michael L.},
+  title     = {Digital Control of Dynamic Systems},
+  edition   = {3rd},
+  publisher = {Addison-Wesley},
+  address   = {Menlo Park, CA},
+  year      = {1998}
+}
+
+% ---------------------------------------------------------------------------------------------------------------------
+% cnnBasics.py
+% ---------------------------------------------------------------------------------------------------------------------
+@article{LeCun1989,
+  author  = {LeCun, Yann and Boser, Bernhard and Denker, John S. and Henderson, Donnie and Howard, Richard E. and
+             Hubbard, Wayne and Jackel, Lawrence D.},
+  title   = {Backpropagation applied to handwritten zip code recognition},
+  journal = {Neural Computation},
+  volume  = {1},
+  number  = {4},
+  pages   = {541--551},
+  year    = {1989},
+  doi     = {10.1162/neco.1989.1.4.541}
+}
+
+@article{LeCun1998,
+  author  = {LeCun, Yann and Bottou, L{\'e}on and Bengio, Yoshua and Haffner, Patrick},
+  title   = {Gradient-based learning applied to document recognition},
+  journal = {Proceedings of the IEEE},
+  volume  = {86},
+  number  = {11},
+  pages   = {2278--2324},
+  year    = {1998},
+  doi     = {10.1109/5.726791}
+}
+
+@inproceedings{Long2018,
+  author    = {Long, Zichao and Lu, Yiping and Ma, Xianzhong and Dong, Bin},
+  title     = {{PDE-Net}: Learning {PDEs} from data},
+  booktitle = {Proc. 35th Int. Conf. Machine Learning (ICML)},
+  series    = {PMLR},
+  volume    = {80},
+  pages     = {3208--3216},
+  address   = {Stockholm, Sweden},
+  year      = {2018}
+}
+
+@article{Waibel1989,
+  author  = {Waibel, Alexander and Hanazawa, Toshiyuki and Hinton, Geoffrey and Shikano, Kiyohiro and Lang, Kevin J.},
+  title   = {Phoneme recognition using time-delay neural networks},
+  journal = {IEEE Transactions on Acoustics, Speech, and Signal Processing},
+  volume  = {37},
+  number  = {3},
+  pages   = {328--339},
+  year    = {1989},
+  doi     = {10.1109/29.21701}
+}
+
+@inproceedings{Yu2016,
+  author    = {Yu, Fisher and Koltun, Vladlen},
+  title     = {Multi-scale context aggregation by dilated convolutions},
+  booktitle = {Proc. 4th Int. Conf. Learning Representations (ICLR)},
+  address   = {San Juan, Puerto Rico},
+  year      = {2016}
+}
+
+@inproceedings{Shi2015,
+  author    = {Shi, Xingjian and Chen, Zhourong and Wang, Hao and Yeung, Dit-Yan and Wong, Wai-Kin and Woo, Wang-chun},
+  title     = {Convolutional {LSTM} network: A machine learning approach for precipitation nowcasting},
+  booktitle = {Advances in Neural Information Processing Systems (NIPS)},
+  volume    = {28},
+  pages     = {802--810},
+  year      = {2015}
+}
+
+@book{Russell2021,
+  author    = {Russell, Stuart and Norvig, Peter},
+  title     = {Artificial Intelligence: A Modern Approach},
+  edition   = {4th},
+  publisher = {Pearson},
+  address   = {Hoboken, NJ},
+  year      = {2021}
+}
+
+@book{Mitchell1997,
+  author    = {Mitchell, Tom M.},
+  title     = {Machine Learning},
+  publisher = {McGraw-Hill},
+  address   = {New York},
+  year      = {1997}
+}
+
+@article{LeCun2015,
+  author  = {LeCun, Yann and Bengio, Yoshua and Hinton, Geoffrey},
+  title   = {Deep learning},
+  journal = {Nature},
+  volume  = {521},
+  number  = {7553},
+  pages   = {436--444},
+  year    = {2015},
+  doi     = {10.1038/nature14539}
+}
+
+@inproceedings{Goodfellow2014,
+  author    = {Goodfellow, Ian and Pouget-Abadie, Jean and Mirza, Mehdi and Xu, Bing and Warde-Farley, David and
+               Ozair, Sherjil and Courville, Aaron and Bengio, Yoshua},
+  title     = {Generative adversarial nets},
+  booktitle = {Advances in Neural Information Processing Systems (NIPS)},
+  volume    = {27},
+  pages     = {2672--2680},
+  year      = {2014}
+}
+
+@inproceedings{Kingma2014,
+  author    = {Kingma, Diederik P. and Welling, Max},
+  title     = {Auto-encoding variational {B}ayes},
+  booktitle = {Proc. 2nd Int. Conf. Learning Representations (ICLR)},
+  address   = {Banff, Canada},
+  year      = {2014}
+}
+
+@inproceedings{Ho2020,
+  author    = {Ho, Jonathan and Jain, Ajay and Abbeel, Pieter},
+  title     = {Denoising diffusion probabilistic models},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  volume    = {33},
+  pages     = {6840--6851},
+  year      = {2020}
+}
+
+@book{Hastie2009,
+  author    = {Hastie, Trevor and Tibshirani, Robert and Friedman, Jerome},
+  title     = {The Elements of Statistical Learning: Data Mining, Inference, and Prediction},
+  edition   = {2nd},
+  publisher = {Springer},
+  address   = {New York},
+  year      = {2009}
+}
+
+@book{Sutton2018,
+  author    = {Sutton, Richard S. and Barto, Andrew G.},
+  title     = {Reinforcement Learning: An Introduction},
+  edition   = {2nd},
+  publisher = {MIT Press},
+  address   = {Cambridge, MA},
+  year      = {2018}
+}
+
+@inproceedings{Devlin2019,
+  author    = {Devlin, Jacob and Chang, Ming-Wei and Lee, Kenton and Toutanova, Kristina},
+  title     = {{BERT}: Pre-training of deep bidirectional transformers for language understanding},
+  booktitle = {Proc. 2019 Conf. North American Chapter of the Association for Computational Linguistics (NAACL-HLT)},
+  pages     = {4171--4186},
+  year      = {2019}
+}
+
+@article{Bengio2013,
+  author  = {Bengio, Yoshua and Courville, Aaron and Vincent, Pascal},
+  title   = {Representation learning: A review and new perspectives},
+  journal = {IEEE Transactions on Pattern Analysis and Machine Intelligence},
+  volume  = {35},
+  number  = {8},
+  pages   = {1798--1828},
+  year    = {2013},
+  doi     = {10.1109/TPAMI.2013.50}
+}
+
+@article{Hinton2006,
+  author  = {Hinton, Geoffrey E. and Salakhutdinov, Ruslan R.},
+  title   = {Reducing the dimensionality of data with neural networks},
+  journal = {Science},
+  volume  = {313},
+  number  = {5786},
+  pages   = {504--507},
+  year    = {2006},
+  doi     = {10.1126/science.1127647}
+}
+
+@inproceedings{Mikolov2013,
+  author    = {Mikolov, Tomas and Sutskever, Ilya and Chen, Kai and Corrado, Greg and Dean, Jeffrey},
+  title     = {Distributed representations of words and phrases and their compositionality},
+  booktitle = {Advances in Neural Information Processing Systems (NIPS)},
+  volume    = {26},
+  pages     = {3111--3119},
+  year      = {2013}
+}
+
+@inproceedings{Vaswani2017,
+  author    = {Vaswani, Ashish and Shazeer, Noam and Parmar, Niki and Uszkoreit, Jakob and Jones, Llion and
+               Gomez, Aidan N. and Kaiser, {\L}ukasz and Polosukhin, Illia},
+  title     = {Attention is all you need},
+  booktitle = {Advances in Neural Information Processing Systems (NIPS)},
+  volume    = {30},
+  pages     = {5998--6008},
+  year      = {2017}
+}
+
+@inproceedings{Sennrich2016,
+  author    = {Sennrich, Rico and Haddow, Barry and Birch, Alexandra},
+  title     = {Neural machine translation of rare words with subword units},
+  booktitle = {Proc. 54th Annual Meeting of the Association for Computational Linguistics (ACL)},
+  pages     = {1715--1725},
+  year      = {2016}
+}
+
+@inproceedings{Kohavi1995,
+  author    = {Kohavi, Ron},
+  title     = {A study of cross-validation and bootstrap for accuracy estimation and model selection},
+  booktitle = {Proc. 14th Int. Joint Conf. Artificial Intelligence (IJCAI)},
+  address   = {Montreal, Canada},
+  pages     = {1137--1143},
+  year      = {1995}
+}
+
+@article{Arlot2010,
+  author  = {Arlot, Sylvain and Celisse, Alain},
+  title   = {A survey of cross-validation procedures for model selection},
+  journal = {Statistics Surveys},
+  volume  = {4},
+  pages   = {40--79},
+  year    = {2010},
+  doi     = {10.1214/09-SS054}
+}
+
+@article{Bergmeir2012,
+  author  = {Bergmeir, Christoph and Ben{\'\i}tez, Jos{\'e} M.},
+  title   = {On the use of cross-validation for time series predictor evaluation},
+  journal = {Information Sciences},
+  volume  = {191},
+  pages   = {192--213},
+  year    = {2012},
+  doi     = {10.1016/j.ins.2011.12.028}
+}
+
+@inproceedings{Larochelle2008,
+  author    = {Larochelle, Hugo and Erhan, Dumitru and Bengio, Yoshua},
+  title     = {Zero-data learning of new tasks},
+  booktitle = {Proc. 23rd AAAI Conf. Artificial Intelligence},
+  pages     = {646--651},
+  year      = {2008}
+}
+
+@inproceedings{Brown2020,
+  author    = {Brown, Tom B. and Mann, Benjamin and Ryder, Nick and Subbiah, Melanie and Kaplan, Jared and
+               Dhariwal, Prafulla and others},
+  title     = {Language models are few-shot learners},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  volume    = {33},
+  pages     = {1877--1901},
+  year      = {2020}
+}
+
+@inproceedings{Bahdanau2015,
+  author    = {Bahdanau, Dzmitry and Cho, Kyunghyun and Bengio, Yoshua},
+  title     = {Neural machine translation by jointly learning to align and translate},
+  booktitle = {Proc. International Conference on Learning Representations (ICLR)},
+  year      = {2015}
+}
+
+@inproceedings{Shaw2018,
+  author    = {Shaw, Peter and Uszkoreit, Jakob and Vaswani, Ashish},
+  title     = {Self-attention with relative position representations},
+  booktitle = {Proc. Conference of the North American Chapter of the Association for Computational Linguistics (NAACL-HLT)},
+  volume    = {2},
+  pages     = {464--468},
+  year      = {2018}
+}
+
+@article{Raffel2020,
+  author    = {Raffel, Colin and Shazeer, Noam and Roberts, Adam and Lee, Katherine and Narang, Sharan and
+               Matena, Michael and Zhou, Yanqi and Li, Wei and Liu, Peter J.},
+  title     = {Exploring the limits of transfer learning with a unified text-to-text transformer},
+  journal   = {Journal of Machine Learning Research},
+  volume    = {21},
+  number    = {140},
+  pages     = {1--67},
+  year      = {2020}
+}
+
+@inproceedings{Xiong2020,
+  author    = {Xiong, Ruibin and Yang, Yunchang and He, Di and Zheng, Kai and Zheng, Shuxin and Xing, Chen and
+               Zhang, Huishuai and Lan, Yanyan and Wang, Liwei and Liu, Tie-Yan},
+  title     = {On layer normalization in the transformer architecture},
+  booktitle = {Proc. International Conference on Machine Learning (ICML)},
+  pages     = {10524--10533},
+  year      = {2020}
+}
+
+@inproceedings{Press2022,
+  author    = {Press, Ofir and Smith, Noah A. and Lewis, Mike},
+  title     = {Train short, test long: Attention with linear biases enables input length extrapolation},
+  booktitle = {Proc. International Conference on Learning Representations (ICLR)},
+  year      = {2022}
+}
+
+@inproceedings{Zeng2023,
+  author    = {Zeng, Ailing and Chen, Muxi and Zhang, Lei and Xu, Qiang},
+  title     = {Are transformers effective for time series forecasting?},
+  booktitle = {Proc. AAAI Conference on Artificial Intelligence},
+  volume    = {37},
+  number    = {9},
+  pages     = {11121--11128},
+  year      = {2023}
+}
+
+@inproceedings{He2016,
+  author    = {He, Kaiming and Zhang, Xiangyu and Ren, Shaoqing and Sun, Jian},
+  title     = {Deep residual learning for image recognition},
+  booktitle = {Proc. IEEE Conference on Computer Vision and Pattern Recognition (CVPR)},
+  pages     = {770--778},
+  year      = {2016}
+}
