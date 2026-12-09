@@ -72,11 +72,11 @@ import matplotlib.pyplot as plt
 # ==============================================================================
 # Internal
 # ==============================================================================
-import Profile.mission as ms
+import src.Profile.mission as ms
 from src.auxilary import adamStep, rmse
 from src.physics import lap1D, genPlate
 from src.DNN.dnnBasics import initMlp, mlpForward, mlpBackward, nParam
-from cnnSpace1D import gatherIndex
+from src.CNN.cnnSpace1D import gatherIndex
 
 #######################################################################################################################
 # Settings

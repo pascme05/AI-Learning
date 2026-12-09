@@ -67,7 +67,7 @@ import matplotlib.pyplot as plt
 # ==============================================================================
 # Internal
 # ==============================================================================
-import Profile.mission as ms
+import src.Profile.mission as ms
 from src.auxilary import adamStep, sigmoid, rmse
 from src.physics import genField
 from src.DNN.dnnBasics import nParam

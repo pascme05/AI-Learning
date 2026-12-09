@@ -65,7 +65,7 @@ import matplotlib.pyplot as plt
 # ==============================================================================
 # Internal
 # ==============================================================================
-import Profile.mission as ms
+import src.Profile.mission as ms
 from src.auxilary import rmse
 from src.physics import genPlate
 from src.DNN.dnnBasics import nParam

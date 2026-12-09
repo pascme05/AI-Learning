@@ -66,7 +66,7 @@ import matplotlib.pyplot as plt
 # ==============================================================================
 # Internal
 # ==============================================================================
-import Profile.mission as ms
+import src.Profile.mission as ms
 from src.auxilary import rmse, adamStep, mseLoss, makeWindows
 from src.physics import genThermal
 from src.LSTM.lstmBasics import trainLstm, lstmForward

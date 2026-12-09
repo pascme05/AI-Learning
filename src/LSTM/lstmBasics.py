@@ -71,7 +71,7 @@ import matplotlib.pyplot as plt
 # ==============================================================================
 from src.Profile import mission as ms
 from src.DNN.dnnBasics import trainMlp, nParam, mlpForward                 
-from auxilary import rmse, adamStep, mseLoss, sigmoid, makeWindows
+from src.auxilary import rmse, adamStep, mseLoss, sigmoid, makeWindows
 from src.physics import genThermal
 
 
@@ -79,7 +79,7 @@ from src.physics import genThermal
 # Settings
 #######################################################################################################################
 setup = {}
-setup['seed'] = 0                   # random seed (-)
+setup['seed'] = 42                  # random seed (-)
 setup['H'] = 16                     # hidden units of the LSTM (-)
 setup['T'] = 100                    # sequence length (samples)
 setup['B'] = 32                     # batch size (sequences)

@@ -74,7 +74,7 @@ import matplotlib.pyplot as plt
 # ==============================================================================
 # Internal
 # ==============================================================================
-import Profile.mission as ms
+import src.Profile.mission as ms
 from src.auxilary import adamStep, rmse
 from src.physics import genField, fvOperator
 from src.DNN.dnnBasics import initMlp, mlpForward, mlpBackward, nParam
