@@ -5,7 +5,7 @@
 # File:         missionCompare
 # Date:         09.12.2026
 # Author:       Dr. Pascal A. Schirmer
-# Version:      V.1.5
+# Version:      V.1.7
 # Copyright:    Pascal Schirmer
 #######################################################################################################################
 #######################################################################################################################
@@ -50,6 +50,10 @@ V1.4: 10.12.2026, Pascal Schirmer
 - hyperparameterOptuna.py added (Optuna winner only)
 V1.5: 10.12.2026, Pascal Schirmer
 - localLosses.py added (end-to-end and decoupled local shown)
+V1.6: 10.12.2026, Pascal Schirmer
+- layerAnalysis.py added (trained network and the network with layer 1 re-initialised)
+V1.7: 10.12.2026, Pascal Schirmer
+- pruning.py added (lottery ticket and structured network)
 """
 
 #######################################################################################################################
@@ -67,7 +71,7 @@ setup = {}
 setup['scripts'] = ['dnnBasics', 'lstmBasics', 'cnnTime', 'cnnSpace1D', 'convLstm1D', 'cnnSpace2D', 'convLstm2D',
                     'transformerBasics', 'pinnBasics', 'fnoBasics', 'flatMinima',
                     'activationFunctions', 'hyperparameterOptimisation',
-                    'hyperparameterOptuna', 'localLosses']                      # scripts with a mission result
+                    'hyperparameterOptuna', 'localLosses', 'layerAnalysis', 'pruning']     # scripts with a mission result
 # one main model per architecture for part 1: (script, label in the npz, short name)
 setup['main'] = [('dnnBasics', 'MLP, W = 40', 'MLP'),
                  ('flatMinima', 'MLP, SAM, η = 0.1, ρ = 0.05', 'MLP, SAM (400 windows)'),
@@ -85,7 +89,7 @@ setup['dim'] = {'dnnBasics': '0D', 'lstmBasics': '0D', 'cnnTime': '0D', 'transfo
                 'cnnSpace1D': '1D', 'convLstm1D': '1D', 'pinnBasics': '1D', 'fnoBasics': '1D',
                 'cnnSpace2D': '2D', 'convLstm2D': '2D', 'flatMinima': '0D',
                 'activationFunctions': '0D', 'hyperparameterOptimisation': '0D',
-                'hyperparameterOptuna': '0D', 'localLosses': '0D'}                                          # dimension of each script
+                'hyperparameterOptuna': '0D', 'localLosses': '0D', 'layerAnalysis': '0D', 'pruning': '0D'}                                          # dimension of each script
 setup['skip'] = [('lstmBasics', 'MLP, W = 40'), ('cnnTime', 'MLP, W = 40'),
                  ('transformerBasics', 'LSTM, H = 16'), ('activationFunctions', 'MLP, sigmoid'),
                  ('activationFunctions', 'MLP, leaky ReLU'), ('activationFunctions', 'MLP, ELU'),
@@ -94,7 +98,9 @@ setup['skip'] = [('lstmBasics', 'MLP, W = 40'), ('cnnTime', 'MLP, W = 40'),
                  ('hyperparameterOptimisation', 'MLP, 1 x 8'),
                  ('hyperparameterOptuna', 'MLP (PyTorch), default'),
                  ('localLosses', 'MLP 4 x 32, deep supervision'),
-                 ('localLosses', 'MLP 4 x 32, greedy layer-wise')]               # duplicates and variants not shown
+                 ('localLosses', 'MLP 4 x 32, greedy layer-wise'),
+                 ('layerAnalysis', 'MLP 4 x 32, W3 re-initialised'),
+                 ('pruning', 'MLP 4 x 32, dense'), ('pruning', 'MLP, 78 % pruned + fine-tuned')]               # duplicates and variants not shown
 setup['clip'] = 10.0                                                                # colour limit of the relative errors (%)
 setup['dpi'] = 150                                                                  # resolution of the figures (dpi)
 
