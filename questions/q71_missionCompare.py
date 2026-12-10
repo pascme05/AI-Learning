@@ -1,8 +1,8 @@
 #######################################################################################################################
 #######################################################################################################################
 # Title:        AI-Learning
-# Topic:        Answers to the questions of subchapter 6.1 (comparison on the mission profile)
-# File:         q61_missionCompare
+# Topic:        Answers to the questions of subchapter 7.1 (comparison on the mission profile)
+# File:         q71_missionCompare
 # Date:         09.12.2026
 # Author:       Dr. Pascal A. Schirmer
 # Version:      V.1.0
@@ -14,7 +14,7 @@
 # Function Description
 #######################################################################################################################
 """
-Answers to the questions at the end of subchapter 6.1 of the learning log (comparison of all models on the common
+Answers to the questions at the end of subchapter 7.1 of the learning log (comparison of all models on the common
 mission profile, script missionCompare.py). Short-answer and multiple-choice questions are answered in text;
 calculation questions are computed step by step, so that every intermediate number can be checked.
 

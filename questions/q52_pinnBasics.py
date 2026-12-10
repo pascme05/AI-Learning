@@ -5,7 +5,7 @@
 # File:         q52_pinnBasics
 # Date:         09.12.2026
 # Author:       Dr. Pascal A. Schirmer
-# Version:      V.1.0
+# Version:      V.1.1
 # Copyright:    Pascal Schirmer
 #######################################################################################################################
 #######################################################################################################################
@@ -29,6 +29,9 @@ References:
 
 V1.0: 09.12.2026, Pascal Schirmer
 - Initial version
+
+V1.1: 10.12.2026, Pascal Schirmer
+- Q5, Q6 on the physics-regularised 0D model (part 6)
 """
 
 #######################################################################################################################
@@ -76,6 +79,27 @@ def main():
     for bb in [3.0, 3.015]:
         print('b = %.3f: h = b ρ c d / t_end = %.3f x %.1f / %.3f = %.0f W/(m²K)' % (bb, bb, rhoCd, tEnd, bb * rhoCd / tEnd))
     print('relative error of the estimate: %.1f %%' % (100 * (3.015 / 3.0 - 1)))
+
+    head('Q5 (calculation): residual of the RC element, exact zero-order hold vs. Euler')
+    tau, R, th0, th1, P = 20.0, 1.0, 0.50, 0.52, 0.9
+    a = np.exp(-1.0 / tau)
+    rExact = (th1 - a * th0) / (1.0 - a) - R * P
+    rEuler = tau * (th1 - th0) + th0 - R * P
+    print('a = exp(−Δt/τ) = exp(−1/%.0f) = %.6f' % (tau, a))
+    print('r_k = (%.2f − %.6f x %.2f) / %.6f − %.1f = %.4f / %.6f − %.1f = %.4f K'
+          % (th1, a, th0, 1 - a, R * P, th1 - a * th0, 1 - a, R * P, rExact))
+    print('Euler: %.0f x (%.2f − %.2f) + %.2f − %.1f = %.4f K' % (tau, th1, th0, th0, R * P, rEuler))
+    print('1/(1 − a) = %.4f = τ/Δt + 1/2 + O(Δt/τ), so the exact form is the Euler form plus (θ̂_{k+1} − θ̂_k)/2'
+          % (1.0 / (1.0 - a)))
+    print('= %.4f K: it takes θ in the middle of the step. Difference %.4f K; a model trained on the Euler residual'
+          % ((th1 - th0) / 2, rExact - rEuler))
+    print('would be shifted by half a step against the exact (zero-order hold) data.')
+
+    head('Q6 (short answer): where the physics loss helps, and why a wrong R hurts at high load')
+    print('The residual is only enforced at the loss profiles it is evaluated on. With unlabelled profiles up to 2 W the')
+    print('network learns the RC law for loads up to 2 W (14 mK beyond the labelled range); with profiles only up to 1 W')
+    print('nothing constrains the network above 1 W and the error is 0.26 K. A wrong R gives the steady state R P: its')
+    print('error 0.2 R P grows with the load, so the bias is small at low P and largest at the highest loads.')
 
 #######################################################################################################################
 # Run

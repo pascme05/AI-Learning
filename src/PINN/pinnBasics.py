@@ -5,7 +5,7 @@
 # File:         pinnBasics
 # Date:         09.12.2026
 # Author:       Dr. Pascal A. Schirmer
-# Version:      V.1.1
+# Version:      V.1.2
 # Copyright:    Pascal Schirmer
 #######################################################################################################################
 #######################################################################################################################
@@ -18,7 +18,7 @@ Learning script for physics-informed neural networks [1, 2] (level C/D of the le
 space and time is trained so that it satisfies the heat equation of the line cut of the reference plate (copper
 spreader on a cold plate, 1D view), written from scratch in NumPy. The derivatives θ_t, θ_x, θ_xx that the residual
 needs are propagated through the network in forward mode, and the gradient of the loss with respect to the weights
-is computed by backpropagation through this extended forward pass. Five parts:
+is computed by backpropagation through this extended forward pass. Six parts:
 
     1) Derivatives of the network w.r.t. its inputs (forward mode) vs. finite differences
     2) Gradient check of the PINN loss w.r.t. the weights and the unknown cooling (backpropagation vs. finite
@@ -26,6 +26,8 @@ is computed by backpropagation through this extended forward pass. Five parts:
     3) Forward problem: the field θ(x, t) from the equation alone (no data), compared with the exact cosine series
     4) Inverse problem: the heat transfer coefficient h estimated from 4 noisy sensors plus the equation
     5) The same 4 sensors without the equation (data-only MLP): field error between the sensors
+    6) Physics-regularised 0D model: a window MLP P(t) -> θ(t) of one RC element trained on L = α L_data + β L_phy,
+       where L_phy is the residual of the first-order ODE τ dθ/dt + θ = R P on unlabelled loss profiles
     M) Mission profile (mission.py): a PINN trained on the common loss profile with the two hot spots of the line
        cut (source g(ξ) P(t)); 0D mean over time and error map x × t
 
@@ -35,8 +37,14 @@ Heat equation of the line cut (insulated ends, θ = 0 at t = 0), in the scaled v
     hard initial condition [3]:      u(ξ, η) = η N(ξ, η)
     loss:                            L = mean(r²) + w_b mean(u_ξ(0)² + u_ξ(1)²) (+ w_d mean((u − u_s)²))
 
+RC element of part 6 (exact zero-order hold, a = exp(−Δt/τ)), residual in K:
+
+    r_k = (θ̂_{k+1} − a θ̂_k) / (1 − a) − R P_k      (→ τ dθ/dt + θ − R P for Δt << τ)
+    model θ̂_k = N(P_{k−1}, ..., P_{k−W}) − N(0, ..., 0)   (θ̂ = 0 at rest by construction)
+    loss  L = α mean((θ̂ − θ_m)²) + β mean(r²)
+
 Inputs:     none (all settings in the section 'Settings'); lstmBasics.py and dnnBasics.py in the same folder
-Outputs:    console report, figure pinnBasics.png next to this file
+Outputs:    console report, figures pinnBasics.png and pinnBasics_ode.png in results/figures
 
 References:
 [1] M. Raissi, P. Perdikaris and G. E. Karniadakis, "Physics-informed neural networks: A deep learning framework for
@@ -54,6 +62,9 @@ V1.0: 09.12.2026, Pascal Schirmer
 
 V1.1: 09.12.2026, Pascal Schirmer
 - Mission profile test (mission.py): the same loss profile for all models, unified result figure
+
+V1.2: 10.12.2026, Pascal Schirmer
+- Part 6: physics-regularised 0D model (data loss + residual of the RC ODE), weighting α/β, wrong physics
 """
 
 #######################################################################################################################
@@ -66,6 +77,7 @@ import os
 import time
 import numpy as np
 import matplotlib.pyplot as plt
+from matplotlib.patches import Patch
 
 # ==============================================================================
 # Internal
@@ -100,6 +112,21 @@ setup['nTime'] = 20                 # samples per sensor (-)
 setup['noise'] = 0.01               # sensor noise, standard deviation (K)
 setup['iter'] = 6000                # training iterations (-)
 setup['lr'] = 2e-3                  # learning rate of Adam (-)
+setup['odeTau'] = 20.0              # part 6: time constant of the RC element (samples)
+setup['odeR'] = 1.0                 # part 6: thermal resistance of the RC element (K/W)
+setup['odeW'] = 100                 # part 6: input window of the MLP, 5 τ (samples)
+setup['odeHidden'] = [32, 32]       # part 6: hidden layers of the window MLP (tanh) (-)
+setup['odeNLab'] = 2                # part 6: labelled sequences (measured θ) (-)
+setup['odeT'] = 100                 # part 6: length of the training sequences (samples)
+setup['odeNoise'] = 0.02            # part 6: noise of the measured θ, standard deviation (K)
+setup['odePLab'] = 1.0              # part 6: largest loss of the labelled sequences (W)
+setup['odePPhy'] = 2.0              # part 6: largest loss of the unlabelled profiles of L_phy (W)
+setup['odeBPhy'] = 8                # part 6: unlabelled profiles per iteration, resampled (-)
+setup['odeIter'] = 2000             # part 6: training iterations (-)
+setup['odeLr'] = 3e-3               # part 6: learning rate of Adam (-)
+setup['odeBeta'] = [0.01, 0.1, 1.0, 10.0, 100.0]   # part 6: weights β of the physics loss (α = 1) (-)
+setup['odeErr'] = 0.2               # part 6: relative error of τ or R in the wrong physics (-)
+setup['odeSeeds'] = [0, 1]          # part 6: seeds per configuration (-)
 
 
 #######################################################################################################################
@@ -322,6 +349,155 @@ def trainPinn(setup, rng, inverse=False, data=None, bInit=None, src=None):
 
 
 #######################################################################################################################
+# Part 6: physics-regularised 0D model (RC element)
+#######################################################################################################################
+def rcSeq(B, T, pLo, pHi, tau, R, rng):
+    """
+    This function generates piecewise-constant loss profiles (steps of 5-29 samples, levels uniform in [pLo, pHi]) and
+    the exact temperature rise of one RC element (zero-order hold), θ_0 = 0, θ_{k+1} = a θ_k + (1 − a) R P_k.
+    Inputs:     1) B, T:        number and length of the sequences (-)
+                2) pLo, pHi:    range of the loss levels (W)
+                3) tau, R:      time constant (samples) and thermal resistance (K/W)
+                4) rng:         numpy random generator
+    Outputs:    1) P:           losses (T x B, W)
+                2) th:          temperature rise at the step boundaries (T + 1 x B, K)
+    """
+    a = np.exp(-1.0 / tau)
+    P = np.zeros((T, B))
+    for b in range(B):
+        t = 0
+        while t < T:
+            n = rng.integers(5, 30)
+            P[t:t + n, b] = rng.uniform(pLo, pHi)
+            t += n
+    th = np.zeros((T + 1, B))
+    for k in range(T):
+        th[k + 1] = a * th[k] + (1.0 - a) * R * P[k]
+
+    return P, th
+
+
+def lagWin(P, W):
+    """
+    This function builds the strictly causal windows x_k = [P_{k−1}, ..., P_{k−W}] for k = 0 ... T (zero before the
+    start), so that θ̂_k depends only on the past losses, as θ_k does.
+    Inputs:     1) P:   losses (T x B)
+                2) W:   window length (samples)
+    Outputs:    1) X:   windows ((T + 1)·B x W), row index k·B + b
+    """
+    T, B = P.shape
+    Pp = np.concatenate([np.zeros((W, B)), P], axis=0)
+    idx = W + np.arange(T + 1)[:, None] - np.arange(1, W + 1)[None, :]
+
+    return Pp[idx].transpose(0, 2, 1).reshape((T + 1) * B, W)
+
+
+def rcPred(X, par):
+    """
+    This function evaluates θ̂ = N(x) − N(0): zero for a window without losses (hard initial condition, as u = η N).
+    Inputs:     1) X:       windows (n x W)
+                2) par:     weights of the window MLP
+    Outputs:    1) y:       prediction (n x 1, K)
+                2) cache:   activations of both passes for rcGrad
+    """
+    y, acts = mlpForward(X, par)
+    y0, acts0 = mlpForward(np.zeros((1, X.shape[1])), par)
+
+    return y - y0, (acts, acts0)
+
+
+def rcGrad(dY, cache, par):
+    """
+    Gradient of the loss w.r.t. the weights for θ̂ = N(x) − N(0).
+    Inputs:     1) dY:      ∂L/∂θ̂ (n x 1)
+                2) cache:   from rcPred
+                3) par:     weights
+    Outputs:    1) grad:    dict of ∂L/∂(weights)
+    """
+    g = mlpBackward(dY, cache[0], par)
+    g0 = mlpBackward(-dY.sum(axis=0, keepdims=True), cache[1], par)
+
+    return {k: g[k] + g0[k] for k in g}
+
+
+def odeLoss(par, tau, R, lab, col, alpha, beta):
+    """
+    This function computes L = α L_data + β L_phy of the 0D model and its gradients. L_data is the mean squared error
+    on the measured sequences; L_phy the mean squared residual r_k = (θ̂_{k+1} − a θ̂_k)/(1 − a) − R P_k (K) of the
+    RC element on unlabelled loss profiles, a = exp(−1/τ).
+    Inputs:     1) par:         weights of the window MLP
+                2) tau, R:      time constant (samples) and resistance (K/W) used in the physics loss
+                3) lab:         (windows, measured θ (T + 1 x B)) of the labelled sequences
+                4) col:         (windows, losses P (T x B)) of the unlabelled profiles
+                5) alpha, beta: weights of the data and the physics loss (-)
+    Outputs:    1) L:           total loss and its parts 'data', 'phy' (dict)
+                2) grad:        gradients w.r.t. the weights (dict)
+    """
+    a = np.exp(-1.0 / tau)
+    grad = {k: np.zeros_like(v) for k, v in par.items()}
+    Ld = Lp = 0.0
+    if alpha > 0:
+        y, c = rcPred(lab[0], par)
+        e = y.reshape(lab[1].shape) - lab[1]
+        Ld = np.mean(e ** 2)
+        g = rcGrad((alpha * 2.0 * e / e.size).reshape(-1, 1), c, par)
+        grad = {k: grad[k] + g[k] for k in grad}
+    if beta > 0:
+        P = col[1]
+        y, c = rcPred(col[0], par)
+        th = y.reshape(P.shape[0] + 1, P.shape[1])
+        r = (th[1:] - a * th[:-1]) / (1.0 - a) - R * P
+        Lp = np.mean(r ** 2)
+        dr = beta * 2.0 * r / r.size
+        dth = np.zeros_like(th)
+        dth[1:] += dr / (1.0 - a)
+        dth[:-1] -= a / (1.0 - a) * dr
+        g = rcGrad(dth.reshape(-1, 1), c, par)
+        grad = {k: grad[k] + g[k] for k in grad}
+
+    return {'L': alpha * Ld + beta * Lp, 'data': Ld, 'phy': Lp}, grad
+
+
+def trainOde(setup, rng, lab, alpha, beta, tau, R, pPhy):
+    """
+    This function trains the window MLP of part 6 (Adam, clipping at norm 1, cosine decay). The unlabelled profiles of
+    the physics loss are drawn anew in every iteration with levels in [0, pPhy]; they need no temperature.
+    Inputs:     1) setup:           settings
+                2) rng:             numpy random generator
+                3) lab:             (P, measured θ) of the labelled sequences
+                4) alpha, beta:     weights of the data and the physics loss (-)
+                5) tau, R:          parameters of the physics loss (samples, K/W)
+                6) pPhy:            largest loss of the unlabelled profiles (W)
+    Outputs:    1) par:             trained weights
+    """
+    W = setup['odeW']
+    par = initMlp([W] + setup['odeHidden'] + [1], rng)
+    state = {'n': 0, 'm': {k: np.zeros_like(v) for k, v in par.items()},
+             'v': {k: np.zeros_like(v) for k, v in par.items()}}
+    labX = (lagWin(lab[0], W), lab[1])
+    for n in range(setup['odeIter']):
+        P, _ = rcSeq(setup['odeBPhy'], setup['odeT'], 0.0, pPhy, 1.0, 1.0, rng)
+        _, grad = odeLoss(par, tau, R, labX, (lagWin(P, W), P), alpha, beta)
+        gn = np.sqrt(sum(np.sum(v ** 2) for v in grad.values()))
+        if gn > 1.0:
+            grad = {k: v / gn for k, v in grad.items()}
+        adamStep(par, grad, state, setup['odeLr'] * 0.5 * (1 + np.cos(np.pi * n / setup['odeIter'])))
+
+    return par
+
+
+def odePredict(par, P, W):
+    """
+    Prediction of the 0D model for loss sequences.
+    Inputs:     1) par:     weights
+                2) P:       losses (T x B)
+                3) W:       window length (samples)
+    Outputs:    1) th:      prediction at the step boundaries (T + 1 x B, K)
+    """
+    return rcPred(lagWin(P, W), par)[0].reshape(P.shape[0] + 1, P.shape[1])
+
+
+#######################################################################################################################
 # Main
 #######################################################################################################################
 def main(setup):
@@ -455,6 +631,88 @@ def main(setup):
     print('PINN (inverse):  field RMSE %.4f K  ->  the equation fills the space between the sensors' % errI)
 
     # ==============================================================================
+    # 6) Physics-regularised 0D model: L = α L_data + β L_phy
+    # ==============================================================================
+    rng6 = np.random.default_rng(setup['seed'] + 6)                 # own generator: parts 1-5 and M unchanged
+    tau, R, W = setup['odeTau'], setup['odeR'], setup['odeW']
+    pLab, pPhy = setup['odePLab'], setup['odePPhy']
+    print('\n' + '=' * 100)
+    print('6) Physics-regularised 0D model: window MLP P -> θ of one RC element (τ = %.0f samples, R = %.1f K/W), '
+          'L = α L_data + β L_phy' % (tau, R))
+    print('=' * 100)
+    Pl, thl = rcSeq(setup['odeNLab'], setup['odeT'], 0.0, pLab, tau, R, rng6)
+    lab = (Pl, thl + setup['odeNoise'] * rng6.standard_normal(thl.shape))
+    PIn, thIn = rcSeq(64, 2 * setup['odeT'], 0.0, pLab, tau, R, rng6)
+    PEx, thEx = rcSeq(64, 2 * setup['odeT'], pLab, pPhy, tau, R, rng6)
+    Pm6 = ms.profile()
+    y6 = ms.ref0D(Pm6)                                              # mission: τ = 1/β_c = 20 steps, R = 1
+    print('Labelled: %d sequences x %d samples, losses in [0, %.0f] W, noise %.0f mK; unlabelled profiles for L_phy: '
+          '%d per iteration, losses in [0, %.0f] W'
+          % (setup['odeNLab'], setup['odeT'], pLab, setup['odeNoise'] * 1e3, setup['odeBPhy'], pPhy))
+    print('Test: 64 sequences x %d samples in range [0, %.0f] W and beyond it [%.0f, %.0f] W; mission profile (%d steps)'
+          % (2 * setup['odeT'], pLab, pLab, pPhy, ms.T))
+    parC = initMlp([10, 6, 6, 1], rng6)
+    Pc, thc = rcSeq(2, 20, 0.0, pPhy, tau, R, rng6)
+    labC, colC = (lagWin(Pc, 10), thc + 0.1), (lagWin(Pc, 10), Pc)
+    worst = 0.0
+    for k in ['W1', 'b2', 'W3']:
+        idx = (0, 1) if parC[k].ndim == 2 else (0,)
+        an = odeLoss(parC, 15.0, 1.3, labC, colC, 1.0, 0.7)[1][k][idx]
+        old = parC[k][idx]
+        parC[k][idx] = old + 1e-6
+        lp = odeLoss(parC, 15.0, 1.3, labC, colC, 1.0, 0.7)[0]['L']
+        parC[k][idx] = old - 1e-6
+        lm = odeLoss(parC, 15.0, 1.3, labC, colC, 1.0, 0.7)[0]['L']
+        parC[k][idx] = old
+        worst = max(worst, abs((lp - lm) / 2e-6 - an) / max(abs(an), 1e-12))
+    print('Gradient check of α L_data + β L_phy (backpropagation vs. finite differences): largest rel. error %.1e'
+          % worst)
+
+    def runOde(alpha, beta, tauP=tau, RP=R, pP=pPhy):
+        res, par0 = [], None
+        for sd in setup['odeSeeds']:
+            par6 = trainOde(setup, np.random.default_rng(100 + sd), lab, alpha, beta, tauP, RP, pP)
+            par0 = par6 if par0 is None else par0
+            res.append([np.sqrt(np.mean((odePredict(par6, PIn, W) - thIn) ** 2)),
+                        np.sqrt(np.mean((odePredict(par6, PEx, W) - thEx) ** 2)),
+                        np.sqrt(np.mean((odePredict(par6, Pm6[:, None], W)[:, 0] - y6) ** 2))])
+        return np.array(res), par0
+
+    def line(name, r):
+        print('%-40s %8.4f ± %.4f %9.4f ± %.4f %9.4f' % (name, r[:, 0].mean(), r[:, 0].std(), r[:, 1].mean(),
+                                                         r[:, 1].std(), r[:, 2].mean()))
+
+    t0 = time.time()
+    head6 = '%-40s %17s %21s %9s' % ('RMSE (K), mean ± std over %d seeds' % len(setup['odeSeeds']),
+                                     'in range', 'beyond range', 'mission')
+    print('\n6a) Data, physics or both (exact τ and R)')
+    print(head6)
+    ode = {}
+    for name, al, be, pP in [('data only (α = 1, β = 0)', 1.0, 0.0, pPhy),
+                             ('physics only (α = 0, β = 1)', 0.0, 1.0, pPhy),
+                             ('data + physics (α = 1, β = 1)', 1.0, 1.0, pPhy),
+                             ('data + physics, profiles only to %.0f W' % pLab, 1.0, 1.0, pLab)]:
+        ode[name] = runOde(al, be, pP=pP)
+        line(name, ode[name][0])
+    print('\n6b) Weight of the physics loss (α = 1)')
+    print(head6)
+    sweep = {}
+    for be in setup['odeBeta']:
+        sweep[be] = ode['data + physics (α = 1, β = 1)'][0] if be == 1.0 else runOde(1.0, be)[0]
+        line('β = %g' % be, sweep[be])
+    print('\n6c) Wrong physics: τ or R in L_phy off by %.0f %%' % (100 * setup['odeErr']))
+    print(head6)
+    wrong = {}
+    for lbl, tP, rP in [('τ %+.0f %%' % (-100 * setup['odeErr']), (1 - setup['odeErr']) * tau, R),
+                        ('R %+.0f %%' % (100 * setup['odeErr']), tau, (1 + setup['odeErr']) * R)]:
+        for al in [0.0, 1.0, 100.0]:
+            wrong[(lbl, al)] = runOde(al, 1.0, tP, rP)[0]
+            line('%s, α = %g, β = 1' % (lbl, al), wrong[(lbl, al)])
+    print('Part 6: %d trainings of %d iterations in %.0f s' % (len(setup['odeSeeds']) * (len(ode) + len(sweep) - 1
+                                                                                       + len(wrong)),
+                                                              setup['odeIter'], time.time() - t0))
+
+    # ==============================================================================
     # M) Mission profile
     # ==============================================================================
     sM = dict(setup, steps=ms.T)
@@ -531,6 +789,62 @@ def main(setup):
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../results/figures/pinnBasics.png')
     fig.savefig(out, dpi=150)
     print('\nFigure saved: %s' % out)
+
+    # part 6
+    fig, ax = plt.subplots(1, 4, figsize=(20, 4))
+    names = list(ode.keys())
+    cols6 = ['#b3261e', '#7a9cc6', '#1f3b73', '#e08a00']
+    PEx1, thEx1 = rcSeq(1, 2 * setup['odeT'], pLab, pPhy, tau, R, np.random.default_rng(7))
+    k6 = np.arange(2 * setup['odeT'] + 1)
+    ax[0].step(np.arange(2 * setup['odeT']), PEx1[:, 0], where='post', color='#9e9e9e', lw=1, label='losses P (W)')
+    ax[0].plot(k6, thEx1[:, 0], color='#7a9cc6', lw=3, alpha=0.6, label='exact θ')
+    for i in [0, 2]:
+        ax[0].plot(k6, odePredict(ode[names[i]][1], PEx1, W)[:, 0], '--', color=cols6[i], lw=1.4,
+                   label=names[i].split(' (')[0])
+    ax[0].set_xlabel('time step k (-)')
+    ax[0].set_ylabel('P (W), θ (K)')
+    ax[0].set_title('Loads beyond the labelled range')
+    ax[0].legend(fontsize=8, loc='lower right')
+    xb = np.arange(len(names))
+    for j, (lbl, hatch) in enumerate([('in range', None), ('beyond range', '//')]):
+        ax[1].bar(xb + (j - 0.5) * 0.38, [ode[n][0][:, j].mean() for n in names], 0.38, color=cols6, hatch=hatch,
+                  edgecolor='white', label=lbl)
+    ax[1].set_yscale('log')
+    ax[1].set_xticks(xb)
+    ax[1].set_xticklabels(['data\nonly', 'physics\nonly', 'data +\nphysics', 'data + phys.\nP ≤ %.0f W' % pLab],
+                          fontsize=8)
+    ax[1].set_ylabel('RMSE (K)')
+    ax[1].set_title('Data, physics or both')
+    ax[1].legend(handles=[Patch(facecolor='#9e9e9e', label='in range'),
+                          Patch(facecolor='#9e9e9e', hatch='//', edgecolor='white', label='beyond range')], fontsize=8)
+    bs = np.array(setup['odeBeta'])
+    for j, (lbl, ls) in enumerate([('in range', '-o'), ('beyond range', '--s')]):
+        ax[2].plot(bs, [sweep[b][:, j].mean() for b in bs], ls, color='#1f3b73', label='α = 1, ' + lbl)
+        ax[2].axhline(ode[names[0]][0][:, j].mean(), color='#b3261e', ls=ls[:-1], lw=1,
+                      label='data only, ' + lbl)
+    ax[2].set_xscale('log')
+    ax[2].set_yscale('log')
+    ax[2].set_xlabel('weight β of the physics loss (-)')
+    ax[2].set_ylabel('RMSE (K)')
+    ax[2].set_title('Weighting of the two losses')
+    ax[2].legend(fontsize=8)
+    lbls = sorted(set(k[0] for k in wrong), key=lambda x: x[0] != 'τ')
+    for j, al in enumerate([0.0, 1.0, 100.0]):
+        ax[3].bar(np.arange(len(lbls)) + (j - 1) * 0.27, [wrong[(l, al)][:, 0].mean() for l in lbls], 0.27,
+                  color=['#7a9cc6', '#1f3b73', '#e08a00'][j], label='α = %g, β = 1' % al)
+    ax[3].axhline(ode[names[2]][0][:, 0].mean(), color='#1f3b73', ls=':', lw=1, label='exact physics, α = β = 1')
+    ax[3].axhline(ode[names[0]][0][:, 0].mean(), color='#b3261e', ls='--', lw=1, label='data only')
+    ax[3].set_yscale('log')
+    ax[3].set_xticks(np.arange(len(lbls)))
+    ax[3].set_xticklabels(['physics with ' + l for l in lbls], fontsize=8)
+    ax[3].set_ylabel('RMSE in range (K)')
+    ax[3].set_title('Wrong parameters in the physics loss')
+    ax[3].set_ylim(top=0.6)
+    ax[3].legend(fontsize=8, ncol=2, loc='upper left')
+    fig.tight_layout()
+    out = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../results/figures/pinnBasics_ode.png')
+    fig.savefig(out, dpi=150)
+    print('Figure saved: %s' % out)
     plt.show()
 
 

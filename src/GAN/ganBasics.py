@@ -261,6 +261,7 @@ def trainGan(data, setup, rng, evalFn=None):
     sD = {'n': 0, 'm': {k: np.zeros_like(v) for k, v in D.items()}, 'v': {k: np.zeros_like(v) for k, v in D.items()}}
     hist = {'LD': [], 'LG': [], 'Dr': [], 'Df': []}
     B = setup['B']
+    
     for n in range(setup['iter']):
         # discriminator step: L_D = softplus(−l_real) + softplus(l_fake)
         xr = data[rng.integers(0, data.shape[0], B)]
@@ -271,6 +272,7 @@ def trainGan(data, setup, rng, evalFn=None):
         gf, _ = netBackward(sigmoid(lf) / B, cf, D, sl)
         adamStep(D, {k: gr[k] + gf[k] for k in D}, sD, setup['lr'], beta1=setup['beta1'])
         LD = np.mean(softplus(-lr_) + softplus(lf))
+
         # generator step: L_G = softplus(−l(G(z)))
         zz = rng.standard_normal((B, nz))
         xf, cg = genForward(zz, G, sl)
